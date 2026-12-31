@@ -541,7 +541,7 @@ impl Menu {
         // (whoever sits here has a computer player like the others, with the same goods at the start)
         let Some(here) = self.plays_here(&s) else { return self.out(Out::TestMatch(s)) };
         let alike = s.places.iter().find(|p| p.computer.as_ref().is_some_and(|c| c.ai == here.ai)).map(|p| p.plain_start);
-        let plain = alike.unwrap_or_else(|| wusel_match::ai::find(&here).is_some_and(|a| !a.wants_start_goods()));
+        let plain = alike.unwrap_or_else(|| s.begins_plain(&here));
         for n in s.players_of(self.world.machine) {
             if let Some(p) = usize::from(n).checked_sub(1).and_then(|n| s.places.get_mut(n)) {
                 p.computer = Some(here.clone());
@@ -1151,14 +1151,14 @@ impl Menu {
     pub(crate) fn computer_with(&self, c: &Computer, temper: Temper, mark: &str) -> String {
         let (name, mut more) = self.computer_words(c, temper, mark);
         more.extend(self.cheat_words(c.cheats.iter().copied()).into_iter().find(|w| !w.is_empty()));
-        if more.is_empty() { name } else { format!("{name} ({})", more.join(", ")) }
+        if more.is_empty() { name } else { with_more(&name, &more.join(", ")) }
     }
 
     /// The same for a list of places: whoever cheats has a [`CHEATS`], which the note of the page explains.
     fn computer_marked(&self, c: &Computer, temper: Temper, mark: &str) -> String {
         let (name, more) = self.computer_words(c, temper, mark);
         let mark = if cheats(c) { CHEATS } else { "" };
-        if more.is_empty() { format!("{name}{mark}") } else { format!("{name} ({}{mark})", more.join(", ")) }
+        if more.is_empty() { format!("{name}{mark}") } else { with_more(&name, &format!("{}{mark}", more.join(", "))) }
     }
 
     /// "* cheats", on one line.
@@ -1183,6 +1183,7 @@ impl Menu {
         let level = if mark.is_empty() { level } else { Some(format!("{}{mark}", level.unwrap_or_default())) };
         // (where it is shown it has a short name, with its level)
         let (name, level) = match level {
+            Some(_) if !self.at.free.showing && self.own_name_of(c).is_some() => (format!("{}{mark}", self.own_name_of(c).unwrap_or_default()), None),
             Some(l) if self.at.free.showing && c.ai == ai::S4_OWN => {
                 let large: String = l.chars().take(1).flat_map(char::to_uppercase).chain(l.chars().skip(1)).collect();
                 (self.tw("showcase-who", &[("level", &large)]), None)
@@ -2102,4 +2103,12 @@ pub(crate) enum Where {
     Made(Recipe),
     #[default]
     Nowhere,
+}
+
+/// `Anna (hard)`; what has something in brackets already gets more in there: `Hard (Wusel, bonus)`.
+fn with_more(name: &str, more: &str) -> String {
+    match name.char_indices().last() {
+        Some((at, end @ (')' | '）'))) => format!("{}{}{more}{end}", &name[..at], if end == ')' { ", " } else { "，" }),
+        _ => format!("{name} ({more})"),
+    }
 }

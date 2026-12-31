@@ -1,0 +1,31 @@
+# The bar of the time over a match: what it has besides the look of the statistics (statistics.theme), which is read first.
+name = timeline
+knob_w = 22
+knob_h = 34
+
+button.pad_x = 6
+button.pad_y = 2
+main.pad_x = 6
+main.pad_y = 2
+quiet.pad_x = 4
+quiet.pad_y = 0
+bubble.pad_x = 14
+bubble.pad_y = 2
+groove.fill = 0b0e09
+groove.line = 0
+groove.radius = 7
+level.fill = c98f2e
+level.line = 0
+level.radius = 7
+knob.fill = ffd98a
+knob.line = 0
+knob.radius = 5
+# (the time at the handle)
+key.fill = ffd98a
+key.line = 0
+key.ink = 1b1d10
+key.note = 1b1d10
+key.radius = 8
+key.shadow = 0
+key.pad_x = 12
+key.pad_y = 2

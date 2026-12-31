@@ -33,6 +33,7 @@ use wusel_portraits::Thing;
 use wusel_ui::draw::Pic;
 use wusel_ui::geom::Rect;
 use wusel_ui::node::{self, Align, Column, Id, Len, Sign, id};
+use wusel_menu::usual::TIMELINE;
 use wusel_ui::page::{Body, Cell, Entry, Item, Items, Page, Part, People, Person, Value};
 use wusel_ui::render::Renderer;
 use wusel_ui::screen::Room;
@@ -69,15 +70,38 @@ pub trait Timeline {
     fn stands(&self) -> bool;
     /// Where it is and how long it is, in seconds.
     fn time(&self) -> (u64, u64);
-    /// The same in words, for somebody who goes to `at`; and what else there is to say about it.
+    /// The same in words, for somebody who goes to `at`; what is going on, and what there is to say about that.
     fn passed(&self, at: u64) -> String {
         clock(at)
     }
-    /// How long it is, in words; and what is going on now.
-    fn length(&self) -> String {
-        clock(self.time().1)
-    }
     fn state(&self) -> String;
+    fn state_help(&self) -> String {
+        String::new()
+    }
+    /// The longest that can be said there.
+    fn state_room(&self) -> String {
+        self.state()
+    }
+    /// It is on its way to where somebody wants to be: how far, of a hundred.
+    fn on_its_way(&self) -> Option<u32> {
+        None
+    }
+    /// It is the match as it is played now.
+    fn is_now(&self) -> bool {
+        false
+    }
+    /// They look where somebody else looks: who that is.
+    fn along(&self) -> Option<String> {
+        None
+    }
+    /// What a button does, where its name does not say it.
+    fn help(&self, _: Control) -> Option<String> {
+        None
+    }
+    /// It is there, but not to be used now.
+    fn is_idle(&self, _: Control) -> bool {
+        false
+    }
     /// Others play it right now: nobody can go anywhere.
     fn is_live(&self) -> bool {
         false
@@ -206,6 +230,22 @@ impl Timeline for Watched<'_> {
         self.0.state()
     }
 
+    fn along(&self) -> Option<String> {
+        self.0.with(self.0.along.at).map(|who| self.0.name_of(who).to_owned())
+    }
+
+    fn help(&self, control: Control) -> Option<String> {
+        match control {
+            Control::PlayOn => Some(tr!("bar-play-on-help")),
+            Control::Present => Some(tr!("bar-end-help")),
+            _ => None,
+        }
+    }
+
+    fn is_idle(&self, control: Control) -> bool {
+        control == Control::Present && self.0.ended() || control == Control::Sight && self.0.shows_whole_map()
+    }
+
     fn is_live(&self) -> bool {
         self.0.is_live()
     }
@@ -315,6 +355,12 @@ const KEEPER: Id = id("keeper");
 const TIME: Id = id("time");
 /// What is left of it for fingers, or stands there before somebody opens it.
 const HANDLE: Id = id("bar");
+/// The bar itself, as `wusel_menu` calls it; the button for whose settlement is seen, and the one that puts the bar away.
+const BAR: Id = id("bar-plate");
+const WHOM: Id = id("whom");
+const CLOSE: Id = id("bar-close");
+/// Letters and buttons are so much smaller for somebody who sits near the screen.
+const SMALLER: f32 = 0.75;
 /// Seconds a slider has to rest before the match jumps there.
 const REST: f64 = 0.15;
 /// Seconds the bar stays when nobody needs it any more.
@@ -341,8 +387,15 @@ pub struct Playback {
     pressed: bool,
     /// So much of the upper edge has something else, in pixels: how long the peace lasts.
     pub above: f32,
+    /// Where the land begins beside a panel at the left, and from where on nothing of the game is below the bar.
+    pub land: [f32; 2],
     /// Another window lies over the match: the bar is not there then.
     pub covered: bool,
+    /// Somebody has put it away; it comes back when the pointer comes to its edge again (`true`: it has not been
+    /// away from there since), or by its key.
+    away: Option<bool>,
+    /// The list of people to look at is open.
+    chooses: bool,
     /// Fingers that began there.
     fingers: Vec<u64>,
     /// One of the people here steers it with keys or a controller.
@@ -372,10 +425,17 @@ struct Shown {
     /// Everybody chooses.
     asks: bool,
     passed: String,
-    whole: String,
     state: String,
+    state_help: String,
+    state_room: String,
+    now: bool,
     about: String,
-    above: u32,
+    /// In units: what stands above it, how much of the left edge belongs to a panel, and how wide it can be.
+    place: [u32; 3],
+    /// The time where the pointer is on the line, and where that is.
+    hover: Option<(String, u16)>,
+    along: Option<String>,
+    chooses: bool,
     at: u64,
     length: u64,
     /// The time can be changed; if not: why.
@@ -399,6 +459,7 @@ struct Row {
     /// What it does, and its key.
     help: String,
     chosen: bool,
+    idle: bool,
     /// Number and colour of a settlement.
     plate: Option<(u8, [u8; 4])>,
 }
@@ -455,17 +516,36 @@ fn sign_of(c: Control, stands: bool) -> Option<Sign> {
         Control::Look(0) => Sign::Globe,
         Control::By(Step::Tick, false) => Sign::Left,
         Control::By(Step::Tick, true) => Sign::Right,
+        Control::By(Step::Minute, false) => Sign::Earlier,
+        Control::By(Step::Minute, true) => Sign::Play,
+        Control::By(Step::Minutes, false) => Sign::Slower,
+        Control::By(Step::Minutes, true) => Sign::Faster,
+        Control::Present => Sign::After,
         Control::Ways => Sign::Layers,
         Control::Film => Sign::Frame,
+        Control::Sight => Sign::Eye,
         _ => return None,
     })
 }
 
 /// What stands on it, if that is shorter than what it is called.
-fn face_of(c: Control) -> Option<&'static str> {
+fn face_of(c: Control) -> Option<String> {
     Some(match c {
-        Control::Slower => "−",
-        Control::Faster => "+",
+        Control::Slower => "−".into(),
+        Control::Faster => "+".into(),
+        Control::By(Step::Minute, _) => "1".into(),
+        Control::By(Step::Minutes, _) => "10".into(),
+        Control::Statistics => tr!("bar-statistics"),
+        Control::PlayOn => tr!("bar-play-on"),
+        _ => return None,
+    })
+}
+
+/// Small, below or beside that.
+fn unit_of(c: Control) -> Option<String> {
+    Some(match c {
+        Control::By(Step::Minute | Step::Minutes, _) => tr!("bar-minutes"),
+        Control::Pace => tr!("bar-pace"),
         _ => return None,
     })
 }
@@ -497,6 +577,28 @@ fn action_of(c: Control) -> Option<Action> {
     })
 }
 
+/// What it does, where its name is too short to say so.
+fn help_of(c: Control) -> Option<String> {
+    Some(match c {
+        Control::By(Step::Minute, false) => tr!("bar-minute-back"),
+        Control::By(Step::Minute, true) => tr!("bar-minute-forth"),
+        Control::By(Step::Minutes, false) => tr!("bar-minutes-back"),
+        Control::By(Step::Minutes, true) => tr!("bar-minutes-forth"),
+        Control::Pace => tr!("replay-usual-speed"),
+        Control::Statistics => tr!("bar-statistics-help"),
+        Control::Cheats => tr!("bar-cheats-help"),
+        Control::Sight => tr!("bar-sight-help"),
+        Control::Look(_) => String::new(),
+        _ => return None,
+    })
+}
+
+/// The screen of the bar: whoever sits near it needs no letters as for a television.
+fn screen_of(size: (u32, u32)) -> wusel_ui::screen::Screen {
+    let s = screen(size);
+    if s.touch || !wusel_input::devices::is_near() { s } else { s.zoomed(s.zoom * SMALLER) }
+}
+
 /// What a key stands for in `c`. The menu does not ask which other keys are down.
 fn meant(bindings: &Bindings, c: Context, key: Key, ch: Option<char>, mods: Mods) -> Vec<(Action, Use, Chord)> {
     let mods = if c == Context::Menu { Mods::NONE } else { mods };
@@ -510,7 +612,7 @@ fn all_of(v: &dyn Timeline) -> Vec<Control> {
 
 impl Playback {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
-        let size = screen((1280, 720));
+        let size = screen_of((1280, 720));
         let look = Look::new(size.unit(), Under::default());
         let mut ui = Ui::new(look.skin.clone(), fonts(), size);
         ui.language = crate::tr::language();
@@ -528,7 +630,10 @@ impl Playback {
             pointer: (-1.0, -1.0),
             pressed: false,
             above: 0.0,
+            land: [0.0; 2],
             covered: false,
+            away: None,
+            chooses: false,
             fingers: Vec::new(),
             focus: None,
             used: 0.0,
@@ -553,9 +658,9 @@ impl Playback {
     /// The pointer is where the bar would be.
     fn is_near(&self) -> bool {
         let (x, y) = self.pointer;
-        let (wide, unit) = (self.size.0 as f32, self.ui.screen().unit());
+        let (wide, unit) = (self.size.0 as f32 - self.land[0], self.ui.screen().unit());
         // (the corners have buttons of the games, and their small maps)
-        (0.0..self.above + EDGE * unit).contains(&y) && (x - wide / 2.0).abs() < (wide * 0.3).min(620.0 * unit)
+        (0.0..self.above + EDGE * unit).contains(&y) && (x - self.land[0] - wide / 2.0).abs() < (wide * 0.3).min(820.0 * unit)
     }
 
     /// So far to the right and down it reaches, in pixels of the window.
@@ -567,9 +672,9 @@ impl Playback {
     /// So far down, in pixels, it reaches in the middle of the upper edge. While it hides because
     /// nobody needs it, its place is kept: what stands below does not run away from the pointer.
     pub fn lower(&self) -> f32 {
-        let middle = self.size.0 as f32 / 2.0;
-        let now = self.panels.iter().filter(|p| p.x <= middle && p.right() >= middle).map(Rect::bottom).fold(0.0, f32::max);
-        if now > 0.0 { now } else { self.low }
+        // (what is open below it comes and goes)
+        let now = self.shown.as_ref().and_then(|_| self.ui.rect(BAR)).map_or(0.0, |r| r.bottom());
+        if now > 0.0 && !self.panels.is_empty() { now } else { self.low }
     }
 
     /// What it takes of a window that leaves so many units free above itself, in pixels.
@@ -603,7 +708,7 @@ impl Playback {
 
     /// There is nothing of it on the screen.
     fn hide(&mut self) {
-        (self.shown, self.focus, self.goal, self.pressed) = (None, None, None, false);
+        (self.shown, self.focus, self.goal, self.pressed, self.chooses) = (None, None, None, false, false);
         self.panels.clear();
         self.low = 0.0;
         self.fingers.clear();
@@ -622,6 +727,7 @@ impl Playback {
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, .. } => {
                 self.pressed = self.is_over(self.pointer);
+                self.chooses &= self.pressed;
                 self.focus = None;
                 v.hand(0);
                 self.pressed
@@ -631,8 +737,8 @@ impl Playback {
             WindowEvent::MouseWheel { .. } => true,
             WindowEvent::Touch(t) => {
                 let at = (t.location.x as f32, t.location.y as f32);
-                if t.phase == TouchPhase::Started && self.is_over(at) {
-                    self.fingers.push(t.id);
+                if t.phase == TouchPhase::Started {
+                    if self.is_over(at) { self.fingers.push(t.id) } else { self.chooses = false }
                 }
                 let ours = self.fingers.contains(&t.id);
                 if matches!(t.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
@@ -675,7 +781,7 @@ impl Playback {
             // (with the bar in hand the arrows and the like are for it; everything else goes on)
             let of_menu = find(Context::Menu).first().map(|f| (Context::Menu, f.0));
             let holds = self.focus.is_some() || v.asks();
-            let of_menu = of_menu.filter(|(_, a)| holds || *a == Action::Back && v.holds());
+            let of_menu = of_menu.filter(|(_, a)| holds || *a == Action::Back && (v.holds() || self.chooses));
             let Some((context, action)) = of_menu.or(own.map(|o| (o.0, o.1))) else { continue };
             ours = true;
             if !holds && context == Context::Menu {
@@ -700,7 +806,7 @@ impl Playback {
     }
 
     fn act(&mut self, v: &mut dyn Timeline, seat: usize, act: &Act, hints: Hints) {
-        self.used = self.clock;
+        (self.used, self.away) = (self.clock, None);
         if act.context == Context::Menu {
             // (several people here choose one after the other: whoever does something has the bar)
             if self.focus != Some(seat) && act.phase == Phase::Down {
@@ -753,12 +859,21 @@ impl Playback {
     /// False: there is no such thing.
     pub fn press(&mut self, v: &mut dyn Timeline, name: &str, n: Option<usize>) -> bool {
         let wanted = n.map_or(id(name), |n| id(name).at(n));
-        self.used = self.clock;
+        (self.used, self.away) = (self.clock, None);
         if wanted == HANDLE {
             v.open();
             return true;
         }
+        if wanted == WHOM {
+            self.choose_whom(v);
+            return true;
+        }
+        if wanted == CLOSE {
+            self.put_away(v);
+            return true;
+        }
         if let Some(c) = all_of(v).into_iter().find(|c| id_of(*c) == wanted) {
+            self.chooses = false;
             v.press(c);
             return true;
         }
@@ -766,9 +881,33 @@ impl Playback {
         name.starts_with("lab-")
     }
 
+    /// For scripts: the mouse is over what has this name, at this part of its width.
+    pub fn point_at(&mut self, name: &str, part: f32) -> bool {
+        let Some(r) = self.ui.rect(id(name)) else { return false };
+        self.pointer = (r.x + r.w * part, r.y + r.h / 2.0);
+        let position = winit::dpi::PhysicalPosition::new(self.pointer.0.into(), self.pointer.1.into());
+        self.input.devices.window_event(&WindowEvent::CursorMoved { device_id: winit::event::DeviceId::dummy(), position });
+        true
+    }
+
+    /// Opens or closes the list of people to look at: only one thing is open below the bar.
+    fn choose_whom(&mut self, v: &mut dyn Timeline) {
+        self.chooses ^= true;
+        if self.chooses && !v.menu().is_empty() {
+            v.press(Control::Cheats);
+        }
+    }
+
+    /// Out of the way until somebody wants it again.
+    fn put_away(&mut self, v: &mut dyn Timeline) {
+        while v.step_back() {}
+        v.leave();
+        (self.focus, self.chooses, self.away) = (None, false, Some(true));
+    }
+
     /// One step back: at last to the land.
     fn close(&mut self, v: &mut dyn Timeline) {
-        if !v.step_back() {
+        if !std::mem::take(&mut self.chooses) && !v.step_back() {
             self.focus = None;
             v.leave();
         }
@@ -782,8 +921,15 @@ impl Playback {
         if !v.is_open() && (v.has_strip() || !v.has_handle() && !self.ui.screen().touch) {
             return self.hide();
         }
-        if screen(size) != self.ui.screen() {
-            self.ui.set_screen(screen(size));
+        let fits = screen_of(size);
+        if fits != self.ui.screen() {
+            self.ui.set_screen(fits);
+        }
+        // (it comes again when the pointer comes to its edge again, not while it is still there)
+        match self.away {
+            Some(true) if !self.is_near() && !self.is_over(self.pointer) => self.away = Some(false),
+            Some(false) if self.is_near() => self.away = None,
+            _ => {}
         }
         if v.waits() && !self.has_pointer() && self.fingers.is_empty() && !self.is_near() && self.focus.is_none() {
             self.used = self.clock - 2.0 * LINGER;
@@ -805,13 +951,18 @@ impl Playback {
             match e.what {
                 What::Press if e.id == HANDLE => {
                     v.open();
-                    self.used = self.clock;
+                    (self.used, self.away) = (self.clock, None);
                 }
+                What::Press if e.id == WHOM => self.choose_whom(v),
+                What::Press if e.id == CLOSE => self.put_away(v),
                 What::Slide(to) if e.id == TIME => self.goal = Some((to, self.clock)),
                 What::Back => self.close(v),
                 What::Choose(n) if v.asks() => v.choose(e.id, n),
                 what => match all_of(v).into_iter().find(|c| id_of(*c) == e.id) {
-                    Some(c) if what == What::Press => v.press(c),
+                    Some(c) if what == What::Press => {
+                        self.chooses = false;
+                        v.press(c);
+                    }
                     Some(_) => {}
                     None => v.on_sheet(e.id, &what),
                 },
@@ -836,6 +987,28 @@ impl Playback {
         self.low = self.lower();
     }
 
+    /// Where it stands, see [`Shown::place`]: in the middle of the land, and over nothing of the game's.
+    fn place(&self) -> [u32; 3] {
+        let (wide, unit) = (self.size.0 as f32, self.ui.screen().unit());
+        let [land, from] = self.land;
+        let middle = (land + wide) / 2.0;
+        // (room to breathe beside the small map and its buttons)
+        let gap = 24.0 * unit;
+        let most = 2.0 * (middle - from.max(land) - gap).min(wide - middle - gap);
+        [(self.above / unit).ceil() as u32, (land / unit).ceil() as u32, (most / unit).max(0.0) as u32]
+    }
+
+    /// The time on the line where the mouse is.
+    fn hover(&self, v: &dyn Timeline, length: u64) -> Option<(String, u16)> {
+        let line = self.ui.rect(TIME)?;
+        let usable = !v.is_live() && v.bound().is_none() && !self.ui.screen().touch && self.focus.is_none() && !self.chooses && v.menu().is_empty();
+        let (x, y) = self.pointer;
+        let inside = line.contains(x, y) && !self.pressed;
+        let edge = 19.0 * self.ui.screen().unit();
+        let part = ((x - line.x - edge) / (line.w - 2.0 * edge).max(1.0)).clamp(0.0, 1.0);
+        (usable && inside).then(|| (v.passed((part * length.max(1) as f32).round() as u64), (part * 1000.0).round() as u16))
+    }
+
     /// What a button does, with the key that does the same.
     fn help(&self, v: &dyn Timeline, c: Control, name: &str) -> String {
         let bindings = &self.input.player(0).bindings;
@@ -852,16 +1025,20 @@ impl Playback {
         let (list, news) = (v.list(), v.news());
         let touch = self.ui.screen().touch;
         let menu = v.menu();
-        let stays = v.stays() || !list.is_empty() || !menu.is_empty() || !news.is_empty() || self.focus.is_some() || self.goal.is_some();
+        let place = self.place();
+        let hover = self.hover(v, length);
+        let stays = self.chooses || v.stays() || !list.is_empty() || !menu.is_empty() || !news.is_empty() || self.focus.is_some() || self.goal.is_some();
         if self.has_pointer() || !self.fingers.is_empty() || self.is_near() || stays {
             self.used = self.clock;
         }
-        let open = v.is_open() && self.clock - self.used < LINGER;
-        let handle = touch || v.has_handle();
+        let open = v.is_open() && self.clock - self.used < LINGER && (self.away.is_none() || v.asks());
+        // (whoever looks back, or has stopped it, has a way to the bar in sight)
+        let handle = touch || v.has_handle() || self.away.is_some() && v.stays();
         let row = |c: Control| {
             let name = v.label(c);
-            let help = if c == Control::Pace { tr!("replay-usual-speed") } else { self.help(v, c, &name) };
-            Row { control: c, help, name: face_of(c).map_or(name, str::to_owned), note: v.note(c), chosen: v.is_chosen(c), plate: v.plate(c) }
+            let help = self.help(v, c, &v.help(c).or_else(|| help_of(c)).unwrap_or_else(|| name.clone()));
+            let note = unit_of(c).unwrap_or_else(|| v.note(c));
+            Row { control: c, help, name: face_of(c).unwrap_or(name), note, chosen: v.is_chosen(c), idle: v.is_idle(c), plate: v.plate(c) }
         };
         let now = Shown {
             open,
@@ -870,11 +1047,20 @@ impl Playback {
             stands: v.stands(),
             asks: v.asks(),
             // (the numbers do not change where nobody sees them)
-            passed: if open || handle { v.passed(at) } else { String::new() },
-            whole: if open && !v.is_live() { v.length() } else { String::new() },
+            passed: match v.on_its_way() {
+                _ if !open && !handle => String::new(),
+                Some(percent) => format!("{} · {percent} %", v.passed(at)),
+                None => v.passed(at),
+            },
             state: if open { v.state() } else { String::new() },
+            state_help: v.state_help(),
+            state_room: v.state_room(),
+            now: v.is_now(),
             about: v.about(),
-            above: (self.above / self.ui.screen().unit()).ceil() as u32,
+            place,
+            hover: hover.filter(|_| open),
+            along: v.along(),
+            chooses: open && self.chooses,
             at: if open { at } else { 0 },
             length: if open { length } else { 0 },
             steers: v.bound().map_or(Ok(()), Err),
@@ -937,9 +1123,7 @@ fn item(r: &Row, stands: bool) -> Item {
     let badge = if let Control::People | Control::Ways = r.control { r.note.as_str() } else { "" };
     let note = if badge.is_empty() { r.note.as_str() } else { "" };
     let (sign, help) = (sign_of(r.control, stands), r.help.as_str().into());
-    // (the number changes, and nothing beside it moves)
-    let place = (r.control == Control::Pace).then_some((92.0, 0.0));
-    Item { sign, help, place, note: note.into(), badge: badge.into(), ..Item::new(id_of(r.control), &r.name) }
+    Item { sign, help, note: note.into(), badge: badge.into(), locked: r.idle, first: r.chosen, ..Item::new(id_of(r.control), &r.name) }
 }
 
 /// A settlement: its number and colour, whose it is, and what else there is to say.
@@ -951,6 +1135,27 @@ fn person(r: &Row) -> Person {
     };
     let cells = vec![first, Cell::Name(r.name.as_str().into()), Cell::Note(r.note.as_str().into())];
     Person { id: id_of(r.control), seat: r.chosen.then_some(0), who: Default::default(), cells, under: None }
+}
+
+/// The button with whoever is looked at now. Its list has a column (nothing to open) where there is nobody else.
+fn whom(now: &Shown, whose: &[&Row]) -> Option<Body> {
+    let mut one = match (&now.along, whose.iter().find(|r| r.chosen).or(whose.first())) {
+        (Some(name), _) => vec![Cell::Sign(Sign::Person), Cell::Name(name.as_str().into())],
+        (None, Some(r)) => person(r).cells,
+        (None, None) => return None,
+    };
+    one.retain(|c| !matches!(c, Cell::Note(_)));
+    let alone = whose.len() < 2;
+    // (while the list is open it says so itself)
+    let help = match (now.chooses, alone) {
+        (true, _) => String::new(),
+        (_, true) => tr!("bar-whom-alone"),
+        _ => tr!("bar-whom"),
+    };
+    one.push(Cell::Note(help.as_str().into()));
+    let row = Person { id: WHOM, seat: now.chooses.then_some(0), who: Default::default(), cells: one, under: None };
+    let columns = if alone { vec![Column { title: "".into(), w: Len::Fit, least: 0.0, align: 0.0, drop: 0, above: false }] } else { Vec::new() };
+    Some(Body::People(People { id: id("whom-now"), columns, rows: vec![row] }))
 }
 
 /// The table of who plays on, in a window of its own.
@@ -965,7 +1170,7 @@ fn page_of_resume(r: &Resume, news: &str) -> Page {
         column(tr!("again-soldiers"), Len::Units(110.0), 90.0, 1.0, 1),
     ];
     columns.extend(teams.then(|| column(tr!("again-team"), Len::Units(130.0), 110.0, 0.0, 0)));
-    columns.push(column(tr!("again-who"), Len::Units(330.0), 250.0, 0.0, 0));
+    columns.push(column(tr!("again-who"), Len::Units(370.0), 270.0, 0.0, 0));
     let mut choices = Vec::new();
     let mut choice = |id: Id, (names, at): &(Vec<String>, usize)| {
         let name: Rc<str> = names.get(*at).map_or("", String::as_str).into();
@@ -985,7 +1190,7 @@ fn page_of_resume(r: &Resume, news: &str) -> Page {
     };
     let back = r.back.iter().map(|name| Item::new(id_of(Control::Cancel), name));
     let begin = Item { locked: !r.begin.1, ..Item::new(id_of(Control::Start), &r.begin.0) };
-    let page = Page { note: r.note.as_str().into(), ..Page::new(PAGE, "land", &r.title) };
+    let page = Page { note: r.note.as_str().into(), ..Page::new(PAGE, TIMELINE, &r.title) };
     let rows = r.places.iter().map(&mut row).collect();
     let page = page.with("resume", Body::People(People { id: id("resume"), columns, rows })).with("choices", Body::Options(choices.into()));
     let page = page.with("foot", Body::Items(Items::new("foot", back.chain([begin]).collect())));
@@ -996,11 +1201,10 @@ fn page_of(now: &Shown) -> Page {
     if let Some(r) = &now.resume {
         return page_of_resume(r, &now.news);
     }
-    let mut page = Page::new(PAGE, "land", &now.title);
-    if now.above > 0 {
-        let above = Item { place: Some((0.0, now.above as f32)), ..Item::default() };
-        page = page.with("above", Body::Items(Items::new("above", vec![above])));
-    }
+    let mut page = Page::new(PAGE, TIMELINE, &now.title);
+    let [above, left, most] = now.place.map(|n| n as f32);
+    let places = [(left, above), (most, 0.0)].map(|p| Item { place: Some(p), ..Item::default() });
+    page = page.with("above", Body::Items(Items::new("above", places.into())));
     if !now.open {
         if now.handle {
             let handle = Item { sign: Some(Sign::Down), help: tr!("replay-bar").as_str().into(), ..Item::new(HANDLE, &now.passed) };
@@ -1008,39 +1212,57 @@ fn page_of(now: &Shown) -> Page {
         }
         return page;
     }
-    let people = |id_: &str, rows: Vec<Person>| Body::People(People { id: id(id_), columns: Vec::new(), rows });
-    let is_apart = |c: Control| matches!(c, Control::PlayOn | Control::People | Control::Ways | Control::Cheats | Control::Present | Control::Statistics | Control::Film);
-    let is_pace = |c: Control| matches!(c, Control::Slower | Control::Pace | Control::Faster);
-    let (whose, buttons): (Vec<&Row>, Vec<&Row>) = now.buttons.iter().partition(|r| matches!(r.control, Control::Look(_)));
-    let (more, play): (Vec<&Row>, Vec<&Row>) = buttons.into_iter().partition(|r| is_apart(r.control));
-    let (pace, play): (Vec<&Row>, Vec<&Row>) = play.into_iter().partition(|r| is_pace(r.control));
-    for (slot, all) in [("play", play), ("pace", pace), ("more", more), ("menu", now.menu.iter().collect())] {
+    // (the button for the next view is a key; here is everybody by name)
+    let rows = now.buttons.iter().filter(|r| !matches!(r.control, Control::View(_)));
+    let (whose, buttons): (Vec<&Row>, Vec<&Row>) = rows.partition(|r| matches!(r.control, Control::Look(_)));
+    // (in a replay it is the first thing to do; whoever looks back has both ways out of that side by side)
+    let own = buttons.iter().any(|r| r.control == Control::Cheats);
+    let slot_of = |c: Control| match c {
+        Control::PlayOn if own => "end",
+        Control::Cheats | Control::PlayOn | Control::Statistics => "left",
+        Control::Slower | Control::Pace | Control::Faster => "pace",
+        Control::Ways | Control::People | Control::Film | Control::Sight => "more",
+        Control::Present => "end",
+        _ => "play",
+    };
+    for slot in ["left", "play", "pace", "more", "end"] {
+        let mut all: Vec<&Row> = buttons.iter().copied().filter(|r| slot_of(r.control) == slot).collect();
+        // (the first place is that of the cheats, or of going on)
+        all.sort_by_key(|r| slot == "left" && r.control == Control::Statistics);
         if !all.is_empty() {
-            let chosen = if slot == "menu" { all.iter().position(|r| r.chosen) } else { None };
-            let all = all.into_iter().map(|r| item(r, now.stands)).collect();
-            page = page.with(slot, Body::Items(Items { chosen, ..Items::new(slot, all) }));
+            page = page.with(slot, Body::Items(Items::new(slot, all.into_iter().map(|r| item(r, now.stands)).collect())));
         }
     }
-    if !whose.is_empty() {
-        page = page.with("whose", people("whose", whose.into_iter().map(person).collect()));
+    let close = Item { help: tr!("bar-close").as_str().into(), ..Item::new(CLOSE, "") };
+    page = page.with("close", Body::Items(Items::new("close", vec![close])));
+    if !now.menu.is_empty() {
+        page = page.with("menu", Body::Items(Items::new("menu", now.menu.iter().map(|r| Item { sign: None, note: "".into(), ..item(r, now.stands) }).collect())));
     }
-    let passed = if now.whole.is_empty() { now.passed.clone() } else { format!("{} / {}", now.passed, now.whole) };
-    page = page.with("state", Body::Story { title: passed.into(), text: now.state.as_str().into(), pic: None });
+    if let Some(whom) = whom(now, &whose) {
+        page = page.with("seen", whom);
+        if now.chooses && whose.len() > 1 {
+            page = page.with("whose", Body::People(People { id: id("whose"), columns: Vec::new(), rows: whose.into_iter().map(person).collect() }));
+        }
+    }
+    let state = if now.live { format!("{} · {}", now.passed, now.state) } else { now.state.clone() };
+    let state = Item { help: now.state_help.as_str().into(), note: now.state_room.as_str().into(), ..Item::new(id("state"), &state) };
+    page = page.with("state", Body::Items(Items { chosen: (!now.now).then_some(0), ..Items::new("bar-state", vec![state]) }));
     if !now.live {
         let slider = Value::Slider { v: now.at as f32, from: 0.0, to: now.length.max(1) as f32, step: 1.0, unit: "".into() };
-        let help = now.steers.as_ref().err().unwrap_or(&now.about);
+        // (where somebody can go there the pointer says so itself)
+        let help = now.steers.as_ref().err().map_or("", String::as_str);
         let time = Entry { off: now.asks || now.steers.is_err(), ..Entry::new(TIME, &now.about, help, slider) };
         page.marks.push((TIME, now.marks.as_slice().into()));
-        page = page.with("time", Body::Options([time].into()));
+        page = page.with("time", Body::Options([time].into())).with("passed", Body::Items(Items::new("passed", vec![Item::new(id("passed-now"), &now.passed)])));
+        if let Some((time, at)) = &now.hover {
+            let there = Item { place: Some((f32::from(*at) / 1000.0, 0.0)), note: tr!("bar-jump").as_str().into(), ..Item::new(id("passed-there"), time) };
+            page = page.with("hover", Body::Items(Items::new("hover", vec![there])));
+        }
     }
     if !now.title.is_empty() {
-        let settlements = now.list.iter().all(|r| r.plate.is_some());
         let chosen = now.list.iter().position(|r| r.chosen);
-        let rows = || now.list.iter().map(|r| Item { help: "".into(), ..item(r, now.stands) }).collect();
-        page = page.with("seats", match settlements {
-            true => people("seats", now.list.iter().map(person).collect()),
-            false => Body::Items(Items { chosen, ..Items::new("seats", rows()) }),
-        });
+        let rows = now.list.iter().map(|r| Item { help: "".into(), ..item(r, now.stands) }).collect();
+        page = page.with("seats", Body::Items(Items { chosen, ..Items::new("seats", rows) }));
     }
     if !now.news.is_empty() {
         page = page.with("news", Body::Story { title: "".into(), text: now.news.as_str().into(), pic: None });

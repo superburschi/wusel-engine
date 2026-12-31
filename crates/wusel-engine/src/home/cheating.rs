@@ -20,6 +20,8 @@ use wusel_menu::world::Somebody;
 pub(crate) enum Later {
     Look(u8),
     Play(u8),
+    /// All of the land at a moment that is over.
+    SeeAll,
 }
 
 /// Between a cheat and the match.
@@ -32,10 +34,28 @@ struct Gate {
     /// Until they have answered.
     waits: Vec<(u8, Order)>,
     later: Option<Later>,
+    /// The same for orders at a moment that is over; and that is what they are asked about now.
+    past: Vec<(u8, Order)>,
+    about_past: bool,
 }
 
 thread_local! {
     static GATE: RefCell<Gate> = RefCell::default();
+}
+
+/// For tests: what waits until they have answered; and they have, with yes.
+#[cfg(test)]
+pub(crate) fn agree() -> Option<Later> {
+    GATE.with_borrow_mut(|g| {
+        g.agreed = true;
+        g.later.take()
+    })
+}
+
+/// For tests: as if there were a window in which somebody can answer. How many orders at a moment that is over wait for that.
+#[cfg(test)]
+pub(crate) fn pretend(window: bool) -> usize {
+    GATE.with_borrow_mut(|g| std::mem::replace(g, Gate { window, ..Gate::default() }).past.len())
 }
 
 /// Another match.
@@ -65,11 +85,32 @@ pub(crate) fn holds_back(m: &Match, player: u8, order: &Order) -> bool {
     true
 }
 
+/// An order at a moment that is over: the match would go on from there, and nobody should come to that by a slip
+/// of the mouse. True: it waits until somebody has answered.
+pub(crate) fn asks_to_play_on(player: u8, order: &Order) -> bool {
+    GATE.with_borrow_mut(|g| {
+        let new = (player, order.clone());
+        if g.window && !g.past.contains(&new) {
+            g.past.push(new);
+        }
+        g.window
+    })
+}
+
 /// The same for what the screen does itself. True: not yet.
 pub(crate) fn waits(session: &Session, what: Later) -> bool {
     let waits = !session.is_replay() && asks(session.running());
     if waits {
         GATE.with_borrow_mut(|g| g.later = Some(what));
+    }
+    waits
+}
+
+/// The same for the fog at a moment that is over. `m`: the match as it is played.
+pub(crate) fn waits_to_see(m: &Match) -> bool {
+    let waits = asks(m);
+    if waits {
+        GATE.with_borrow_mut(|g| g.later = Some(Later::SeeAll));
     }
     waits
 }
@@ -87,12 +128,22 @@ pub(super) fn look(r: &mut Running) {
         g.later.is_some() || !g.waits.is_empty()
     });
     if waits && r.over.is_none() {
+        GATE.with_borrow_mut(|g| g.about_past = false);
         over::ask(r, Goal::Cheats);
+    } else if r.over.is_none() && GATE.with_borrow_mut(|g| std::mem::replace(&mut g.about_past, !g.past.is_empty()) || g.about_past) {
+        over::ask(r, Goal::PlayOn);
     }
 }
 
 /// They have been asked.
 pub(super) fn answered(r: &mut Running, yes: bool) {
+    let about_past = GATE.with_borrow_mut(|g| std::mem::take(&mut g.about_past).then(|| std::mem::take(&mut g.past)));
+    if let Some(orders) = about_past {
+        if let Some(session) = over::session(r).filter(|_| yes) {
+            session.play_on_with(orders);
+        }
+        return;
+    }
     let (waits, later) = GATE.with_borrow_mut(|g| {
         g.agreed = yes;
         (std::mem::take(&mut g.waits), g.later.take())
@@ -108,6 +159,7 @@ pub(super) fn answered(r: &mut Running, yes: bool) {
     match later {
         Some(Later::Look(player)) => crate::look_at(r, Some(player)),
         Some(Later::Play(player)) => play_as(r, player),
+        Some(Later::SeeAll) => _ = over::session(r).map(Session::see_past),
         None => {}
     }
 }

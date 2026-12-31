@@ -573,8 +573,8 @@ fn a_building_order_beside_the_level() {
     assert_eq!(is(&d), (ai::S4_OWN.into(), 2));
 }
 
-/// Building orders that are being tried out are only there with the other experimental things, and where one
-/// of them plays already.
+/// What a computer player builds by is only to choose with the other experimental things: without them there are the three, and
+/// whoever plays there already.
 #[test]
 fn building_orders_on_trial() {
     let names = |trials: i32, plays: &str| {
@@ -586,12 +586,12 @@ fn building_orders_on_trial() {
         d.menu.world.setup.as_mut().unwrap().places[1].computer = Some(Computer::new(plays, 3));
         d.click("who:2");
         let page = d.menu.on_top().expect("a sheet");
-        let Some(Body::Pick(pick)) = page.part("build") else { panic!("nothing to choose") };
+        let Some(Body::Pick(pick)) = page.part("build") else { return String::new() };
         pick.names.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")
     };
-    assert_eq!(names(0, ai::S4_OWN), "Original, Modern");
+    assert_eq!(names(0, ai::S4_OWN), "");
     assert_eq!(names(1, ai::S4_OWN), "Original, Modern, Romans test, small, Vikings test");
-    assert_eq!(names(0, "plan-romans"), "Original, Modern, Romans test, small");
+    assert_eq!(names(0, "plan-romans"), "");
 }
 
 /// A guest who does not have the host's computer player sees that it cheats.
@@ -5854,13 +5854,13 @@ fn there_is_only_one_now() {
     assert!(!d.ui.is_open("message"));
 }
 
-/// Files of Settlers IV that are not as in any edition we know: whoever goes on with them says so, and the makers of the
+/// Files of a game that are not as in any edition we know: whoever goes on with them says so, and the makers of the
 /// program hear of it; maps that are missing are only mentioned.
 #[test]
 fn odd_files_are_told() {
     use wusel_menu::world::OddFiles;
     let files = |n: usize| (0..n).map(|n| format!("GameData/file{n}.xml")).collect::<Vec<_>>();
-    let odd = OddFiles { folder: "/games/IV".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true, ..OddFiles::default() };
+    let odd = OddFiles { tag: "s3".into(), folder: r"C:\games\III".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true, ..OddFiles::default() };
     let told = |odd: &OddFiles| {
         let mut d = desk(World { odd: Some(odd.clone()), ..sample::full() });
         d.show("options");
@@ -5874,7 +5874,8 @@ fn odd_files_are_told() {
         d
     };
     let mut d = told(&odd);
-    assert!(d.reads("/games/IV") && d.reads("GameData/file5.xml and 2 more") && !d.reads("file6") && d.reads("Map/a.map") && d.reads("afresh once"));
+    // (a story has each `\` twice, and shows it once)
+    assert!(d.reads("The Settlers III has been changed") && d.reads(r"In C:\\games\\III files") && d.reads("GameData/file5.xml and 2 more") && !d.reads("file6") && d.reads("Map/a.map") && d.reads("afresh once"));
     d.click("answer:1");
     assert_eq!((d.asked(|o| *o == Out::OddTold(true)), d.asked(|o| *o == Out::AskReport)), (1, 0));
     d.menu.tell_odd(&mut d.ui);
@@ -5897,6 +5898,11 @@ fn odd_files_are_told() {
     assert!(!d.reads("has been changed") && !d.reads("afresh once") && !d.reads("different from every edition"));
     let d = told(&OddFiles { changed: files(1), ..less });
     assert!(d.reads("has been changed") && d.reads("GameData/file0.xml") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts"));
+    // a copy of ours that is damaged: the way out is to install the game once more
+    let mut d = told(&OddFiles { copy: true, missing: vec!["GameData/less.xml".into()], maps: Vec::new(), ..odd.clone() });
+    assert!(d.reads("copy of The Settlers III") && d.reads("GameData/file5.xml and 2 more") && d.reads("GameData/less.xml") && d.reads("GOG") && !d.reads("every edition we know"));
+    d.click("answer:1");
+    assert_eq!(d.asked(|o| matches!(o, Out::OddTold(_))), 1);
     // only maps: nothing is wrong with the game
     let mut d = told(&OddFiles { changed: Vec::new(), ..odd });
     assert!(d.reads("Everything else works") && !d.reads("afresh once"));
@@ -7819,6 +7825,9 @@ fn the_statistics_of_a_running_match_are_a_window() {
         let (moved, _) = d.menu.statistics_window(&d.ui).expect("a window");
         assert!(moved.x.abs() < 2.0 && (moved.bottom() - 1080.0).abs() < 2.0, "all of it stays to be seen: {moved:?}");
         assert_eq!(d.menu.world.window.spot, Some((0.0, 1.0)));
+        // (the button for the way back is only there for whoever has moved it)
+        d.click("window-back");
+        assert_eq!(d.asked(|o| *o == Out::WindowBack), 1);
         d.click("window-always");
         assert_eq!(d.asked(|o| *o == Out::WindowAlways(true)), 1);
         // the table tells of now, whatever somebody points at, until they press a moment
@@ -7850,6 +7859,7 @@ fn the_statistics_of_a_running_match_are_a_window() {
         d.menu.put_statistics_back(&mut d.ui);
         d.wait(0.3);
         assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), None));
+        assert_eq!(d.at("window-back"), None, "{name}");
         assert_eq!(d.menu.statistics_window(&d.ui).expect("a window").0, small, "{name}");
         d.click("window-size");
         assert_eq!(d.asked(|o| *o == Out::WindowSmall(false)), 1);
@@ -7992,6 +8002,12 @@ fn cheats_are_asked_for_once() {
     d.wait(0.5);
     d.click("answer:1");
     assert_eq!(said(&d), [1, 1]);
+    // whoever gives an order at a moment that is over is asked in the same way
+    d.menu.ask_play_on(&mut d.ui);
+    d.wait(0.5);
+    assert!(d.reads("Play on from here?"), "{:?}", d.texts());
+    d.click("answer:1");
+    assert_eq!(said(&d), [1, 2]);
 }
 
 /// The key for other pictures asks about the land in 3D: the match goes on with either answer. Where games are

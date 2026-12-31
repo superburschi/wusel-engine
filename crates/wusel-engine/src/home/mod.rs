@@ -131,6 +131,8 @@ pub enum Act {
     Ended { leave: bool },
     /// The window with the statistics is small from now on (`world::Window::small`), or has to open at once.
     WindowSmall(bool),
+    /// It goes back to its usual place.
+    WindowBack,
     WindowAlways(bool),
     /// Whether they want to cheat in the match below.
     Cheats(bool),
@@ -333,7 +335,7 @@ pub struct Home {
     wrapping: Option<wrapping::Work>,
     tidying: Option<tidying::Work>,
     /// Whether the files of Settlers IV are as we know them is looked up.
-    genuine: Option<genuine::Looking>,
+    genuine: genuine::Looking,
     /// The window is there, with sound and devices.
     awake: bool,
     /// When (`clock`) the skin moves something the next time.
@@ -799,7 +801,7 @@ impl Home {
             old_place: None,
             wrapping: None,
             tidying: None,
-            genuine: None,
+            genuine: genuine::Looking::default(),
             awake: false,
             lively: 0.0,
             touched: 0.0,
@@ -923,6 +925,11 @@ impl Home {
                 self.menu.world.bare = true;
                 self.menu.refresh(&mut self.ui);
                 self.menu.ask_cheats(&mut self.ui);
+            }
+            over::Goal::PlayOn => {
+                self.menu.world.bare = true;
+                self.menu.refresh(&mut self.ui);
+                self.menu.ask_play_on(&mut self.ui);
             }
             over::Goal::Solid(needs) => {
                 self.menu.world.bare = true;

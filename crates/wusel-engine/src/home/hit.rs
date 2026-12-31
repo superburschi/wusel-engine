@@ -72,6 +72,20 @@ pub fn at_scene(sc: &mut Scene, name: &str, at: (f32, f32), size: (u32, u32)) ->
         }
         return Ok(());
     }
+    if let Input::Wheel(way @ (Dir::Up | Dir::Down)) = input {
+        println!("{name}: {}", sc.ui.wheel(at, way == Dir::Up, 1));
+        return Ok(());
+    }
+    // (whoever writes a line)
+    let writes = match input {
+        Input::Key(Key::Enter) => Some(winit::keyboard::KeyCode::Enter),
+        Input::Key(Key::Tab) => Some(winit::keyboard::KeyCode::Tab),
+        Input::Key(Key::Escape) => Some(winit::keyboard::KeyCode::Escape),
+        _ => None,
+    };
+    if let Some(key) = writes && sc.net.key(&mut sc.session, winit::keyboard::PhysicalKey::Code(key), None) {
+        return Ok(());
+    }
     if let Input::Mouse(button) = input {
         if button == MouseButton::Right { sc.right_click(at.0, at.1, size, held) } else { click(sc, at, size, held) }
         return Ok(());
@@ -102,6 +116,15 @@ pub fn steer(sc: &mut Scene, what: &str, n: &[f32], size: (u32, u32)) -> Result<
         ("over", &[x, y]) => {
             sc.cursor = (x * w, y * h);
             sc.ui.mouse_move(x * w, y * h);
+        }
+        ("pull", &[x, y, x2, y2]) => {
+            let mut events = vec![sc.ui.click(x * w, y * h)];
+            for n in 1..=4 {
+                let part = n as f32 / 4.0;
+                sc.ui.mouse_move((x + (x2 - x) * part) * w, (y + (y2 - y) * part) * h);
+            }
+            events.push(sc.ui.mouse_up(x2 * w, y2 * h));
+            events.into_iter().for_each(|e| crate::debug_ui_event(sc, e));
         }
         ("box", &[x, y, x2, y2]) => drop(sc.select_units_in([x * w, y * h, x2 * w, y2 * h], size, false)),
         ("feet", []) => sc.stand(),

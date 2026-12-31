@@ -1253,14 +1253,17 @@ impl Setup {
             }
             self.clear(player);
         }
+        let plain = computer.as_ref().map(|c| self.begins_plain(c));
+        let before = self.place(player).and_then(|p| p.computer.as_ref()).map(|c| self.begins_plain(c));
         if let Some(p) = self.place_mut(player) {
             if computer.is_none() {
                 // (for whoever was here, not for whoever comes)
                 p.handicap = Handicap::NONE;
             }
-            // (another one begins as it wants to, the same one at another level as the host has chosen)
-            if let Some(ai) = computer.as_ref().filter(|c| p.computer.as_ref().is_none_or(|old| old.ai != c.ai)).and_then(ai::find) {
-                p.plain_start = !ai.wants_start_goods();
+            // (another one begins as it wants to, also at another level if that one wants something else; the same one as the
+            // host has chosen)
+            if let Some(plain) = plain.filter(|now| p.computer.as_ref().map(|c| &c.ai) != computer.as_ref().map(|c| &c.ai) || before != Some(*now)) {
+                p.plain_start = plain;
             }
             (p.computer, p.tribe, p.closed) = (computer, tribe, false);
         }
@@ -1291,6 +1294,18 @@ impl Setup {
         let place = self.place(player).filter(|p| p.computer.is_some() && !self.campaign)?;
         let game = place.tribe.map_or(self.map.game, |t| t.game);
         (game == GameId::S4).then_some(!place.plain_start)
+    }
+
+    /// Whether this computer player begins like a person here as long as the host says nothing: all of Settlers IV do
+    /// but those that play as in the original.
+    pub fn begins_plain(&self, computer: &Computer) -> bool {
+        let improved = wusel_options::value_in(&self.options, "sturdy_computers") != 0;
+        self.map.game == GameId::S4 && !self.campaign && ai::find(computer).is_some_and(|a| !a.wants_start_goods(computer.level, improved))
+    }
+
+    /// Whether the computer player of this place begins as it does while the host says nothing ([`Setup::begins_plain`]).
+    pub(crate) fn begins_as_usual(&self, p: &Place) -> bool {
+        p.computer.as_ref().is_some_and(|c| self.begins_plain(c) == p.plain_start)
     }
 
     /// Host: with them, or like a person. False if it makes no difference there.
@@ -1380,7 +1395,10 @@ impl Setup {
     pub fn set_strength_at(&mut self, places: &[u8], like: &Computer) {
         for &n in places {
             let Some(old) = self.place(n).and_then(|p| p.computer.clone()) else { continue };
-            self.set_computer(n, Some(if old.ai == like.ai { like.clone() } else { Computer::like(&old.ai, like) }));
+            // (the original's of Settlers IV and the usual one are chosen from one list)
+            let one_list = |c: &Computer| [ai::S4_OWN, ai::S4_CLASSIC].contains(&&*c.ai);
+            let same = old.ai == like.ai || one_list(&old) && one_list(like);
+            self.set_computer(n, Some(if same { like.clone() } else { Computer::like(&old.ai, like) }));
         }
     }
 
@@ -1753,7 +1771,7 @@ impl Setup {
         // (`wusel_game::ai::PlayerAi::plain`; `tests/improved.rs` compares both)
         const WITHOUT_ORDER: [u8; 2] = [2, 4];
         let sturdy = !self.campaign && self.map.game == GameId::S4 && wusel_options::value_in(&self.options, "sturdy_computers") != 0;
-        let plain = sturdy && computer.ai == ai::S4_OWN && computer.level >= 2 && tribe.game == GameId::S4 && WITHOUT_ORDER.contains(&tribe.number);
+        let plain = sturdy && computer.ai == ai::S4_OWN && computer.level > 2 && tribe.game == GameId::S4 && WITHOUT_ORDER.contains(&tribe.number);
         plain || self.builder(computer, tribe).is_some()
     }
 

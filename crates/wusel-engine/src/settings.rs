@@ -55,8 +55,6 @@ pub struct Settings {
     /// Those with which a start got nowhere, see `interface`.
     pub graphics_failed: Vec<String>,
     pub ext_tips: bool,
-    /// "Show messages" (PopupAllMsgs): new messages pop the window open.
-    pub show_messages: bool,
     /// Scroll the map when the pointer touches the window edge
     /// (`BorderScroll`), and how fast (0..100, the options slider).
     pub border_scroll: bool,
@@ -119,6 +117,8 @@ pub struct Settings {
     /// How much is to be seen of the bar with messages and chat of Settlers IV, as the player left
     /// it: a place in `BAR`.
     pub message_bar: u8,
+    /// Where the one window with them stands, if somebody has moved it: parts of the way it can go.
+    pub chat_spot: Option<(f32, f32)>,
     /// What stands below the side panel of Settlers IV if it has fewer pages (ui/below.rs).
     pub panel_below: String,
     /// The original game (`s4`) whose menu was chosen last, for those who want the original ones.
@@ -167,7 +167,6 @@ impl Default for Settings {
             drawing: 0,
             graphics_failed: Vec::new(),
             ext_tips: true,
-            show_messages: true,
             border_scroll: false,
             scroll_speed: 50,
             msg_mask: u32::MAX,
@@ -198,6 +197,7 @@ impl Default for Settings {
             statistics_small_spot: None,
             map_marks: None,
             message_bar: 0,
+            chat_spot: None,
             panel_below: String::new(),
             original: None,
             guests: false,
@@ -312,7 +312,6 @@ fn account_path() -> PathBuf {
 /// The keys kept per player (the rest are the machine's).
 const ACCOUNT_KEYS: &[&str] = &[
     "extended_tooltips",
-    "show_messages",
     "border_scroll",
     "scroll_speed",
     "message_filter",
@@ -369,7 +368,6 @@ impl Settings {
                     }
                 }
                 "extended_tooltips" => s.ext_tips = flag.unwrap_or(s.ext_tips),
-                "show_messages" => s.show_messages = flag.unwrap_or(s.show_messages),
                 "show_free" => s.show_free = flag.unwrap_or(s.show_free),
                 "border_scroll" => s.border_scroll = flag.unwrap_or(s.border_scroll),
                 "scroll_speed" => s.scroll_speed = num.map_or(s.scroll_speed, |n| n.clamp(0, 100) as u8),
@@ -406,10 +404,14 @@ impl Settings {
                 "keep_pointer" => s.keep_pointer = flag.unwrap_or(s.keep_pointer),
                 "colour_filter" => s.colour_filter = FILTERS.iter().position(|w| *w == v).unwrap_or(0) as u8,
                 "last_tribe" => s.last_tribe = (!v.is_empty()).then(|| v.into()),
-                "statistics_spot" | "statistics_small_spot" => {
+                "statistics_spot" | "statistics_small_spot" | "chat_spot" => {
                     let part = |t: &str| t.trim().parse::<f32>().ok().filter(|p| (0.0..=1.0).contains(p));
                     let spot = v.split_once(' ').and_then(|(x, y)| part(x).zip(part(y)));
-                    *(if k == "statistics_spot" { &mut s.statistics_spot } else { &mut s.statistics_small_spot }) = spot;
+                    *(match k {
+                        "statistics_spot" => &mut s.statistics_spot,
+                        "chat_spot" => &mut s.chat_spot,
+                        _ => &mut s.statistics_small_spot,
+                    }) = spot;
                 }
                 "statistics_small" => s.statistics_small = v == "1",
                 "statistics_large" => s.statistics_large = v == "1",
@@ -488,7 +490,6 @@ impl Settings {
             kv("sound_output_name", o.name.clone());
         }
         kv("extended_tooltips", (self.ext_tips as u8).to_string());
-        kv("show_messages", (self.show_messages as u8).to_string());
         kv("show_free", (self.show_free as u8).to_string());
         kv("border_scroll", (self.border_scroll as u8).to_string());
         kv("scroll_speed", self.scroll_speed.to_string());
@@ -532,7 +533,7 @@ impl Settings {
         if let Some(v) = &self.last_tribe {
             kv("last_tribe", v.clone());
         }
-        for (key, spot) in [("statistics_spot", self.statistics_spot), ("statistics_small_spot", self.statistics_small_spot)] {
+        for (key, spot) in [("statistics_spot", self.statistics_spot), ("statistics_small_spot", self.statistics_small_spot), ("chat_spot", self.chat_spot)] {
             if let Some((x, y)) = spot {
                 kv(key, format!("{x:.4} {y:.4}"));
             }
@@ -579,7 +580,6 @@ impl Settings {
         serde_json::json!({
             "language": self.language,
             "extended_tooltips": self.ext_tips,
-            "show_messages": self.show_messages,
             "border_scroll": self.border_scroll,
             "scroll_speed": self.scroll_speed,
             "message_filter": self.msg_mask,
@@ -598,9 +598,6 @@ impl Settings {
         }
         if let Some(x) = b("extended_tooltips") {
             self.ext_tips = x;
-        }
-        if let Some(x) = b("show_messages") {
-            self.show_messages = x;
         }
         if let Some(x) = b("border_scroll") {
             self.border_scroll = x;
@@ -971,7 +968,6 @@ crash_reports = 0
             drawing: 2,
             graphics_failed: vec!["first".into(), "vulkan".into()],
             ext_tips: false,
-            show_messages: true,
             border_scroll: true,
             scroll_speed: 70,
             msg_mask: 0x300_0003,
@@ -1002,6 +998,7 @@ crash_reports = 0
             statistics_small_spot: Some((1.0, 0.5)),
             map_marks: Some(2),
             message_bar: 2,
+            chat_spot: Some((0.5, 0.25)),
             panel_below: "21,view,-numbers".into(),
             original: Some("s3".into()),
             guests: true,
