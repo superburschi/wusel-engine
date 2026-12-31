@@ -2268,6 +2268,7 @@ fn settlers_iv_has_two_menus() {
         let like = w.options.iter().find(|o| o.key == "updates").cloned().unwrap();
         w.options.push(Opt { key: "menu".into(), kind: OptKind::Choice(["original", "living"].map(|l| Named::is(l, l)).to_vec()), value: 1, ..like });
         w.groups[0].first[1].1.push("menu".into());
+        w.options.push(Opt { key: "experimental".into(), kind: OptKind::Switch, value: 1, ..w.options[w.options.len() - 1].clone() });
         w
     };
     let line = |d: &Desk| {
@@ -2287,6 +2288,14 @@ fn settlers_iv_has_two_menus() {
         let set = |key: &str| d.asked(|o| matches!(o, Out::Set { key: k, .. } if k == key));
         assert_eq!((d.asked(|o| *o == Out::Set { key: "menus_drawn".into(), value: (!ours).into() }), set("menu")), (1, 0), "that of the other games stays");
     }
+    // while nobody has asked for what is experimental its own one is only named: a press asks about that first
+    let mut w = world(true);
+    w.options.iter_mut().filter(|o| o.key == "experimental").for_each(|o| o.value = 0);
+    let mut d = desk(w);
+    d.show("options");
+    d.say("search", What::Text("opt-menu".into()));
+    d.say("opt:menu", What::Choose(1));
+    assert_eq!((d.asked(|o| matches!(o, Out::Set { .. })), line(&d).1), (0, 0));
     let mut d = desk(world(true));
     d.show("start");
     assert!(d.at("continue").is_some() && d.at("showcase").is_some() && d.at("campaigns").is_none());
@@ -2303,7 +2312,7 @@ fn settlers_iv_has_two_menus() {
         (false, "options", "options"),
         (true, "campaigns", "campaigns"),
         (true, "maps", "maps"),
-        (true, "people", "profile"),
+        (false, "people", "profile"),
     ] {
         d.menu.open(&mut d.ui, "start");
         d.wait(0.5);
@@ -2313,6 +2322,47 @@ fn settlers_iv_has_two_menus() {
         }
         d.click(name);
         assert_eq!(d.menu.page(), page);
+    }
+}
+
+/// Nothing is only in one of the two menus of Settlers IV, for somebody alone and where several play. Where one of them has it
+/// in another place that is said here.
+#[test]
+fn both_menus_of_settlers_iv_have_everything() {
+    let ways = |ours: bool, alone: bool| {
+        let mut w = sample::drawn(sample::original(GameId::S4), ours);
+        let like = w.options.iter().find(|o| o.key == "updates").cloned().unwrap();
+        w.options.retain(|o| o.key != "experimental");
+        w.options.push(Opt { key: "experimental".into(), value: 1, ..like });
+        if alone {
+            w.people.truncate(1);
+        }
+        let mut d = desk(w);
+        let mut all = std::collections::BTreeSet::new();
+        let mut look = |d: &Desk| {
+            let page = d.menu.shown();
+            let items = page.parts.iter().filter_map(|p| if let Body::Items(l) = &p.body { Some(l.items.iter()) } else { None }).flatten();
+            all.extend(items.chain(&page.aside).filter(|i| !i.id.is_none()).map(|i| d.menu.name_of(i.id).to_string()).filter(|n| !n.contains(':')));
+        };
+        for page in ["start", "extras", "options", "profile", "maps", "saves"] {
+            d.show(page);
+            look(&d);
+        }
+        d.menu.open(&mut d.ui, "start");
+        if ours {
+            d.say("single", What::Press);
+            look(&d);
+        }
+        all
+    };
+    for alone in [true, false] {
+        let (new, old) = (ways(true, alone), ways(false, alone));
+        // (whose finer pictures and whose program these are stands among the credits, and "news" is the line with the version)
+        let gone: Vec<&String> = old.difference(&new).filter(|n| !["hd-patch", "engine", "news"].contains(&n.as_str())).collect();
+        // ("Single player" is a page only in ours, whose line with the version leads to what is new; the last match is the first
+        // line behind "Load game" in the other one, and random maps are a tab of its maps)
+        let more: Vec<&String> = new.difference(&old).filter(|n| !["single", "which-version", "continue", "generator", "back"].contains(&n.as_str())).collect();
+        assert!(gone.is_empty() && more.is_empty(), "alone {alone}: only in the old one {gone:?}, only in ours {more:?}");
     }
 }
 
@@ -4066,7 +4116,7 @@ fn the_menu_of_an_original_game() {
     // the help is a page of its own, with nothing but what somebody looks for there
     d.click("extras");
     d.wait(0.3);
-    assert_eq!(names(&d, "main")[..5], ["Manual", "Controls", "Report a bug", "Thanks", "Discord"]);
+    assert_eq!(names(&d, "main")[..5], ["Manual", "Controls", "Report a bug", "Credits & Thanks", "Discord"]);
     // (a look without a place for the film has it there, too)
     d.click("intro");
     assert_eq!(d.asked(|o| *o == Out::Intro(GameId::S4)), 1);
@@ -5810,7 +5860,7 @@ fn there_is_only_one_now() {
 fn odd_files_are_told() {
     use wusel_menu::world::OddFiles;
     let files = |n: usize| (0..n).map(|n| format!("GameData/file{n}.xml")).collect::<Vec<_>>();
-    let odd = OddFiles { folder: "/games/IV".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true };
+    let odd = OddFiles { folder: "/games/IV".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true, ..OddFiles::default() };
     let told = |odd: &OddFiles| {
         let mut d = desk(World { odd: Some(odd.clone()), ..sample::full() });
         d.show("options");
@@ -5840,6 +5890,13 @@ fn odd_files_are_told() {
     // from 0.6 on there is no way round
     let mut d = told(&OddFiles { may_go_on: false, ..odd.clone() });
     assert_eq!(d.at("answer:1"), None);
+    // one that is only missing: nobody has changed anything, and they read what does not work without it
+    let less = OddFiles { changed: Vec::new(), missing: vec!["GameData/less.xml".into()], lacks: vec!["smoke"], ..odd.clone() };
+    let d = told(&less);
+    assert!(d.reads("is incomplete") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts") && d.reads("install the game again"));
+    assert!(!d.reads("has been changed") && !d.reads("afresh once") && !d.reads("different from every edition"));
+    let d = told(&OddFiles { changed: files(1), ..less });
+    assert!(d.reads("has been changed") && d.reads("GameData/file0.xml") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts"));
     // only maps: nothing is wrong with the game
     let mut d = told(&OddFiles { changed: Vec::new(), ..odd });
     assert!(d.reads("Everything else works") && !d.reads("afresh once"));

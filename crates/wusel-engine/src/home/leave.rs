@@ -251,6 +251,7 @@ pub(crate) fn event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
         WindowEvent::CloseRequested => crate::request_exit(r, el),
         WindowEvent::Resized(s) => {
             crate::resized(r, s);
+            cut_anew(r);
             r.window.request_redraw();
         }
         WindowEvent::RedrawRequested => {
@@ -265,6 +266,20 @@ pub(crate) fn event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             step(r, el);
         }
         _ => {}
+    }
+}
+
+/// The window has another shape than when its first picture was cut: that is what a desktop under Linux does with a window that
+/// has just opened. The picture is cut once more, as it would only be stretched, and jump when the menu comes.
+fn cut_anew(r: &mut Running) {
+    let size = (r.config.width, r.config.height);
+    let begins = r.leaving.as_ref().filter(|l| matches!(l.to, To::Begin(_))).and_then(|l| l.notice.as_ref()?.behind.as_ref()?.0.picture());
+    if begins.is_none_or(|(_, own)| super::is_alike(own, size)) {
+        return;
+    }
+    let behind = first_picture(r).map(|p| (p, AT_FIRST));
+    if let Some(n) = r.leaving.as_mut().and_then(|l| l.notice.as_mut()) {
+        n.behind = behind;
     }
 }
 

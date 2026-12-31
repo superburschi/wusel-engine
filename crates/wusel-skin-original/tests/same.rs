@@ -145,12 +145,16 @@ fn entries_stay_where_they_are() {
                     let along = match entry {
                         "games" | "back" => (a.x - b.x).abs(),
                         "quit" => (a.right() - b.right()).abs(),
-                        _ => (a.x - b.x).abs().max((a.w - b.w).abs()),
+                        // (a list that is longer than its room has a bar beside it)
+                        _ => (a.x - b.x).abs().max((a.w - b.w).abs() - 50.0),
                     };
                     along.max((a.y - b.y).abs()) > 1.5
                 };
                 d.show("start");
-                for (known, entry) in known.iter_mut().zip(FIRST) {
+                // (where there is no room beside them the last match is one more entry above the quiet ones, in a game that has one)
+                let more = d.ui.rect(id("continue")).zip(d.ui.rect(id("options"))).is_some_and(|(c, o)| c.x < o.right());
+                let mut apart = vec![None; FIRST.len()];
+                for (known, entry) in (if more { &mut apart } else { &mut known }).iter_mut().zip(FIRST) {
                     // (what there is to try in Settlers IV may share the line of this one)
                     let Some(r) = d.ui.rect(id(entry)).filter(|_| entry != "single" || game != GameId::S4) else { continue };
                     match known {
@@ -159,9 +163,10 @@ fn entries_stay_where_they_are() {
                         None => *known = Some(r),
                     }
                 }
-                let (top, away) = (known[0], known[6]);
+                let seen = if more { &apart } else { &known };
+                let [top, away, version] = [seen[0], seen[6], seen[8]];
                 d.show("single");
-                for (first, other) in [(top, "campaigns"), (away, "back"), (known[8], "which-version")] {
+                for (first, other) in [(top, "campaigns"), (away, "back"), (version, "which-version")] {
                     match (first, d.ui.rect(id(other))) {
                         (Some(a), Some(b)) if !far(other, &a, &b) => {}
                         (a, b) => out.push(format!("{game:?} {name} {size} {language} {other}: {a:?} and {b:?}")),

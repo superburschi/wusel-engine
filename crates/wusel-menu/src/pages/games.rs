@@ -551,8 +551,9 @@ impl Menu {
         let editor = (can.editor && (ours || g != GameId::S1)).then(|| self.small("editor", "editor-short", Some(Sign::Brush)));
         let options = self.small("options", "options", Some(Sign::Gear));
         if ours {
-            let me = (w.people.len() < 2 && !w.together()).then(|| self.small("people", "profile-friends", Some(Sign::Person)));
-            main.extend(me.into_iter().chain(editor).chain([options]));
+            // (also beside those who play here together: it is the only way there; the number is that of the friends who are there)
+            let me = Item { badge: self.friends_here(), ..self.small("people", "profile-friends", Some(Sign::Person)) };
+            main.extend([me].into_iter().chain(editor).chain([options]));
         } else {
             main.extend([self.small("behind:support", "support", Some(Sign::Ask)), options].into_iter().chain(editor));
         }
@@ -560,11 +561,11 @@ impl Menu {
             // (for now: see `Menu::open_showcase`)
             main.extend(if ours { self.tried_out() } else { self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }) });
         }
-        // (after a crash the news say so, larger)
-        if !w.report.crashed {
+        // (after a crash the news say so, larger; in our menu both are among the help)
+        if !ours && !w.report.crashed {
             main.push(Item { help: self.t("report-help").into(), ..self.small("report", "report-bug", Some(Sign::Flag)) });
         }
-        if w.games.iter().any(|x| x.tag == tag(g) && x.intro) {
+        if !ours && w.games.iter().any(|x| x.tag == tag(g) && x.intro) {
             main.push(self.small("intro", "intro", Some(Sign::Film)));
         }
         if can.quit {
@@ -617,8 +618,7 @@ impl Menu {
             Some(name) => named(me, &self.tw("profile-of", &[("name", name)])),
             None => me,
         };
-        let friends = w.online.friends.iter().filter(|f| f.state != Presence::Offline).count();
-        main.push(Item { badge: if friends > 0 { friends.to_string().into() } else { "".into() }, ..me });
+        main.push(Item { badge: self.friends_here(), ..me });
         main.push(self.small("extras", "support", Some(Sign::Ask)));
         // (for now: see `Menu::open_showcase`)
         main.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }));
@@ -652,6 +652,12 @@ impl Menu {
         let seen = w.online.seen.filter(|_| can.friends).map(|s| self.seen_item("seen-as", s));
         p.aside = seen.into_iter().chain([hd, engine]).collect();
         p.with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    /// How many friends are there now; empty if none is.
+    fn friends_here(&self) -> Rc<str> {
+        let all = self.world.online.friends.iter().filter(|f| f.state != Presence::Offline).count();
+        if all > 0 { all.to_string().into() } else { "".into() }
     }
 
     /// "Help" on the first page of Settlers IV: a page of its own with everything that explains the game, whom to tell about
@@ -788,7 +794,8 @@ impl Menu {
     /// The computer players somebody makes have their page behind the options there, for whoever wants to see what is
     /// still being tried out.
     pub(crate) fn to_minds(&self) -> Option<Item> {
-        (self.has_help_page() && self.world.can.minds && self.experiments()).then(|| self.small("minds", "minds", None))
+        let here = self.has_help_page() || self.is_page_of_four();
+        (here && self.world.can.minds && self.experiments()).then(|| self.small("minds", "minds", None))
     }
 
     /// All that explains the game, whom to tell about mistakes, the film it begins with and whose work all of this is.
@@ -796,7 +803,11 @@ impl Menu {
         let more = |i: Item, key: &str| Item { note: self.t(key).into(), ..i };
         let film = self.world.games.iter().any(|x| x.tag == tag(g) && x.intro).then(|| more(self.small("intro", "intro", Some(Sign::Film)), "support-intro"));
         let manual = self.start_entry(g, ("manual", "manual")).into_iter().map(|i| Item { sign: Some(Sign::Layers), ..more(i, "support-manual") });
+        // (as few as in the menu Settlers IV had: how a match works is explained in the match, and the line with the version
+        // leads to what is new)
+        let elsewhere = ["book", "chains", "news"].map(|n| self.id(n));
         let mut all = self.support(manual.chain(film).collect());
+        all.retain(|i| !elsewhere.contains(&i.id));
         if let Some(i) = all.last_mut() {
             i.note = self.t("support-credits").into();
         }

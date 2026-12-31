@@ -1087,7 +1087,7 @@ pub fn untidy(game: GameId) -> World {
 
 /// It says that the menu of the game is ours for it, or that made of its pictures.
 pub fn drawn(mut w: World, ours: bool) -> World {
-    w.options.push(option("menus_drawn", "optcat-picture", OptKind::Switch, Some([0, 1, 1]), ours.into()));
+    w.options.push(option("menus_drawn", "optcat-picture", OptKind::Switch, None, ours.into()));
     w
 }
 

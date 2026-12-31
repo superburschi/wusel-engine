@@ -507,8 +507,11 @@ pub struct Aside {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OddFiles {
     pub folder: String,
-    /// Files the game goes by, changed or missing.
+    /// Files the game goes by.
     pub changed: Vec<String>,
+    pub missing: Vec<String>,
+    /// What does not work without those that are missing: the ends of the names of its texts (`page-odd-no-`…).
+    pub lacks: Vec<&'static str>,
     /// Maps that every copy has, but not this one.
     pub maps: Vec<String>,
     /// With changed files people may play all the same.

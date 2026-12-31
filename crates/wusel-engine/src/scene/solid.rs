@@ -19,6 +19,7 @@ use wusel_game::game::{Game, TICKS_PER_SECOND};
 use wusel_game::grid::Pos;
 use wusel_game::military::missile;
 use wusel_game::vehicle::{TURN_SUB, vt};
+use wusel_formats_hd::ground::Look;
 use wusel_game::world::{Edge, World, flag};
 use wusel_gpu::Camera;
 use wusel_gpu3d::camera::Edges;
@@ -30,6 +31,7 @@ use wusel_view_3d::fourth::{Angel, Animal, Built, Changed, Craft, Critter, Effec
 use wusel_view_3d::pick::{Sight, Spot};
 use wusel_view_3d::pose::Pose;
 use wusel_view_3d::view::Played;
+use wusel_view_3d::wild::Soil;
 
 /// The picture of a house that has none: its upper left corner and its size.
 const HOUSE: ([i16; 2], [i16; 2]) = ([-60, -100], [120, 130]);
@@ -252,7 +254,7 @@ impl Scene {
         }
         let care = self.solid.level.care(gpu);
         // (the script of a map may bring what was nowhere on it before)
-        let suits = |played: &Played<Fourth>| !played.lacks() && played.show.renderer.care == care;
+        let suits = |played: &Played<Fourth>| !played.lacks() && played.soil() == self.soil() && played.show.renderer.care == care;
         if !self.solid.played.as_ref().is_some_and(suits) && self.solid.failed.is_none() {
             if self.solid.coming.is_none() {
                 self.begin_solid(gpu, format, care);
@@ -295,12 +297,22 @@ impl Scene {
         (1..=g.players.len()).map(|p| (self.sprites.worn.rgb(p as u8 - 1), g.tribe_of(p as u8))).collect()
     }
 
+    /// The same ground as in the flat picture.
+    fn soil(&self) -> Soil {
+        match self.land_pipe.shown() {
+            Look::Old => Soil::First,
+            Look::Lava => Soil::Lava,
+            Look::Snow => Soil::Snow,
+        }
+    }
+
     fn begin_solid(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, care: Care) {
         let land = Land::of(self.session.game(), self.mil.fog.as_ref());
         let (gpu, wait, players) = (gpu.clone(), crate::solid::waits(), self.sides());
         // (as large as what it follows)
         let before = self.solid.played.as_ref().map(|p| p.show.renderer.pace.part());
-        let stays = self.solid.played.as_ref().is_some_and(|p| !p.lacks() && p.show.renderer.covers(&care));
+        let soil = self.soil();
+        let stays = self.solid.played.as_ref().is_some_and(|p| !p.lacks() && p.soil() == soil && p.show.renderer.covers(&care));
         let (send, coming) = channel();
         let make = move || {
             let new = || {
@@ -335,7 +347,7 @@ impl Scene {
                     angels: Vec::new(),
                     about: ([0.0; 2], 0.0),
                 };
-                let choice = wusel_view_3d::fourth::Choice { apart: true, ..Default::default() };
+                let choice = wusel_view_3d::fourth::Choice { apart: true, soil, ..Default::default() };
                 let played = Played::fourth(&gpu, renderer, &*crate::solid::sources()?, &told, &choice)?;
                 Ok(Made::New((played, land.clone())))
             };
