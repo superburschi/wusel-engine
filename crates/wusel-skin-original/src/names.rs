@@ -113,35 +113,75 @@ fn third(i: &Image) -> Image {
 }
 
 /// Without the sign beside it that says whose mark it is, and without the light seam that lies around it in the files, as if it
-/// were pressed into the board of the menu.
+/// were pressed into the board of the menu. Letters and numeral stay whole: between them the seam gets the colour of the dark
+/// beside it.
 fn fourth(mut i: Image) -> Image {
-    let w = i.w as usize;
+    let (w, h) = (i.w as usize, i.h as usize);
     for (n, p) in i.rgba.chunks_exact_mut(4).enumerate() {
         if n % w >= 142 && n / w < 42 {
             p[3] = 0;
         }
     }
-    let h = i.h as usize;
+    let beside = |n: usize| {
+        let (x, y) = (n % w, n / w);
+        let all = (y.saturating_sub(1)..(y + 2).min(h)).flat_map(move |y| (x.saturating_sub(1)..(x + 2).min(w)).map(move |x| y * w + x));
+        all.filter(move |m| *m != n)
+    };
     let of = |i: &Image, n: usize| [0, 1, 2].map(|c| f32::from(i.rgba[n * 4 + c]));
-    let light = |[r, g, b]: [f32; 3]| 0.3 * r + 0.59 * g + 0.11 * b;
+    let light = |i: &Image, n: usize| of(i, n).iter().zip([0.3, 0.59, 0.11]).map(|(v, much)| v * much).sum::<f32>();
+    let there = |i: &Image, n: usize| i.rgba[n * 4 + 3] >= 30;
     // (cream, while the contours of the letters are golden)
-    let seam = |c: [f32; 3], least: f32| light(c) > least && c[0] > c[2] + 16.0 && (c[0] - c[1]).abs() < 24.0;
-    for n in 0..w * h {
-        if seam(of(&i, n), 150.0) {
-            i.rgba[n * 4 + 3] = 0;
-        }
-    }
-    // what it passes over into, and its shadow, from outside
-    for _ in 0..2 {
-        let free = |x: usize, y: usize| x >= w || y >= h || i.rgba[(y * w + x) * 4 + 3] < 30;
-        let edge = |n: usize| {
+    let seam = |i: &Image, n: usize, least: f32| {
+        let [r, g, b] = of(i, n);
+        there(i, n) && light(i, n) > least && r > b + 12.0 && (r - g).abs() < 24.0
+    };
+    let mixed = |i: &Image, from: &[usize]| [0, 1, 2].map(|c| (from.iter().map(|n| f32::from(i.rgba[n * 4 + c])).sum::<f32>() / from.len() as f32) as u8);
+    let paint = |i: &mut Image, all: Vec<(usize, [u8; 3])>| all.into_iter().for_each(|(n, c)| i.rgba[n * 4..][..3].copy_from_slice(&c));
+    // from outside
+    for least in [84.0, 84.0, 84.0, 70.0] {
+        let free = |n: usize| {
             let (x, y) = (n % w, n / w);
-            free(x.wrapping_sub(1), y) || free(x + 1, y) || free(x, y.wrapping_sub(1)) || free(x, y + 1)
+            x == 0 || y == 0 || x == w - 1 || y == h - 1 || [n - 1, n + 1, n - w, n + w].iter().any(|m| !there(&i, *m))
         };
-        let goes: Vec<usize> = (0..w * h).filter(|n| i.rgba[n * 4 + 3] >= 30 && edge(*n) && (seam(of(&i, *n), 105.0) || light(of(&i, *n)) < 26.0)).collect();
+        let goes: Vec<usize> = (0..w * h).filter(|n| seam(&i, *n, least) && free(*n)).collect();
         goes.into_iter().for_each(|n| i.rgba[n * 4 + 3] = 0);
     }
-    without_small(i, 14)
+    // between the letters
+    for _ in 0..4 {
+        let one = |n: usize| {
+            let dark: Vec<usize> = beside(n).filter(|m| there(&i, *m) && !seam(&i, *m, 95.0) && light(&i, *m) < 70.0).collect();
+            (seam(&i, n, 95.0) && !dark.is_empty()).then(|| (n, mixed(&i, &dark)))
+        };
+        let all = (0..w * h).filter_map(one).collect();
+        paint(&mut i, all);
+    }
+    // single ones, and holes of one
+    for _ in 0..2 {
+        let old = i.clone();
+        for n in 0..w * h {
+            let some: Vec<usize> = beside(n).filter(|m| there(&old, *m)).collect();
+            match there(&old, n) {
+                true if some.len() <= 2 => i.rgba[n * 4 + 3] = 0,
+                false if some.len() >= 6 => {
+                    paint(&mut i, vec![(n, mixed(&old, &some))]);
+                    i.rgba[n * 4 + 3] = 255;
+                }
+                _ => {}
+            }
+        }
+    }
+    // light ones that are left at the edge, neither golden nor blue
+    for _ in 0..2 {
+        let one = |n: usize| {
+            let [r, _, b] = of(&i, n);
+            let pale = there(&i, n) && light(&i, n) > 88.0 && (-8.0..72.0).contains(&(r - b)) && beside(n).any(|m| !there(&i, m));
+            let dark: Vec<usize> = beside(n).filter(|m| pale && there(&i, *m) && light(&i, *m) < 88.0).collect();
+            (!dark.is_empty()).then(|| (n, mixed(&i, &dark)))
+        };
+        let all = (0..w * h).filter_map(one).collect();
+        paint(&mut i, all);
+    }
+    i
 }
 
 /// The numeral of the English name is pink, that of the German one orange as both are remembered.
@@ -356,6 +396,21 @@ mod tests {
         // between seen and not seen lie only few pixels
         let between = (0..120).filter(|x| (10..245).contains(&at(*x, 40)[3])).count();
         assert!(between <= 8, "{between}");
+    }
+
+    /// The light seam goes from around a letter, and a hole in it is no hole afterwards.
+    #[test]
+    fn a_letter_without_its_seam_is_whole() {
+        let at = |n: usize| match (n % 30, n / 30) {
+            (14, 14) => [230, 225, 190, 255],
+            (10..18, 10..18) => [30, 24, 20, 255],
+            (9..20, 9..20) => [220, 215, 170, 255],
+            _ => [0; 4],
+        };
+        let i = fourth(Image { w: 30, h: 30, rgba: (0..900).flat_map(at).collect() });
+        let seen = |x: usize, y: usize| i.rgba[(y * 30 + x) * 4 + 3] > 0;
+        assert!(seen(14, 14) && i.rgba[(14 * 30 + 14) * 4] < 60);
+        assert!(seen(10, 12) && !seen(9, 12) && !seen(18, 12) && !seen(19, 12) && !seen(12, 19));
     }
 
     #[test]

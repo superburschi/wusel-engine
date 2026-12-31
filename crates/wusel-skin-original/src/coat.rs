@@ -205,7 +205,7 @@ mod tests {
         };
         for game in GAMES {
             let c = coat(game);
-            let all = pictures(game, Path::new(""), "en", false);
+            let all = pictures(game, Path::new(""), "en", |_, make| make());
             for (name, i) in &all {
                 // (what is smaller than its rims has nothing written on it, and of glass there is only a rim)
                 if name.ends_with("-lit") && name.contains("button") || i.w <= 80 || i.h <= 80 || ["coat.shade", "coat.sign", "coat.logo"].contains(&&**name) {
