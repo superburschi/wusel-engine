@@ -88,8 +88,9 @@ zh-Hans = "我们自己画的图：某个游戏没有的建筑、人物和货物
 pl = "Nasze własne rysunki: budynki, ludzie i towary, których jedna z gier nie ma, namalowane w jej stylu. Są częścią programu."
 
 # The makers of the patch said yes to a button that leads straight to their file
-# (`browser`). That is a yes to this address and no free licence: the program
-# itself loads nothing here, and `one_press` stays for free licences alone.
+# (`browser`), and on 30 December 2026 to the program loading it from there by itself,
+# with their name beside it, when Settlers IV is set up (`home/settling.rs`). That is a
+# yes to this address and no free licence: `one_press` stays for free licences alone.
 [[source]]
 id = "hd-patch"
 kind = "pictures"
