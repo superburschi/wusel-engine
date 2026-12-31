@@ -83,6 +83,17 @@ pub(super) fn unsettled() -> Vec<String> {
     here.into_iter().filter(|t| !known.as_array().is_some_and(|all| all.iter().any(|k| k == t))).collect()
 }
 
+/// It is read from where nobody else changes it already: beside the program, as with an edition of one's own, or from a folder
+/// that whoever starts the program has named. A copy of that would only take room.
+fn stands_alone(game: GameId) -> bool {
+    let named = match game {
+        GameId::S4 => "WUSEL_DATA".to_owned(),
+        g => format!("WUSEL_DATA_{}", tag(g).to_uppercase()),
+    };
+    let beside = |f: PathBuf| wusel_formats::home::program_folder().is_some_and(|p| f.starts_with(p));
+    std::env::var_os(named).is_some_and(|v| !v.is_empty()) || files::folder(game).is_some_and(beside)
+}
+
 fn wanted(what: &str) -> Vec<String> {
     remembered::get(what).as_array().into_iter().flatten().filter_map(|t| t.as_str().map(String::from)).collect()
 }
@@ -137,7 +148,7 @@ impl Home {
     }
 
     fn fetch_copy(&mut self, game: GameId, on: bool) {
-        want(COPIES, tag(game), on && self.menu.world.own_copies.is_some() && !super::own::has_copy(game));
+        want(COPIES, tag(game), on && self.menu.world.own_copies.is_some() && !super::own::has_copy(game) && !stands_alone(game));
         if on { self.go_on_copying() } else { self.own_step(wusel_menu::OwnStep::Stop) }
     }
 
@@ -230,7 +241,7 @@ impl Home {
     }
 
     fn copy_of(&self, game: GameId) -> Option<Fetch> {
-        let c = self.menu.world.own_copies.as_ref()?;
+        let c = self.menu.world.own_copies.as_ref().filter(|_| !stands_alone(game))?;
         Some(match &c.now {
             _ if super::own::has_copy(game) => Fetch::Here,
             Some((t, part)) if t == tag(game) => Fetch::Coming(*part),
