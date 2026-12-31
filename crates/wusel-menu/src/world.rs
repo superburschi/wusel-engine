@@ -503,9 +503,11 @@ pub struct Aside {
     pub parts: Vec<String>,
 }
 
-/// What is odd about the files of Settlers IV.
+/// What is odd about the files of a game.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OddFiles {
+    /// The game: `s4`.
+    pub tag: String,
     pub folder: String,
     /// Files the game goes by.
     pub changed: Vec<String>,
@@ -516,6 +518,8 @@ pub struct OddFiles {
     pub maps: Vec<String>,
     /// With changed files people may play all the same.
     pub may_go_on: bool,
+    /// It is our own copy, which is damaged, and the game that it could be put right from is not here.
+    pub copy: bool,
 }
 
 /// Where the files of a game are.

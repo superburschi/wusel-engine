@@ -425,8 +425,19 @@ fn manuals_of_3(used: &Path, other: &Path, out: &mut Vec<Files>) {
 /// Films, spoken briefings, recorded music and manuals that a copy of ours lacks and the game it was made from has: up to
 /// 0.5.5022 they were left out. Nothing else of it: whoever has a copy may change the game as they like.
 pub fn left_out(game: GameId, copy: &Path, from: &Path) -> Vec<Files> {
+    absent(copy, from, crate::copies::beside(game, from))
+}
+
+/// The player's own maps that have come into the game since a copy of ours was made from it: whoever deletes the game later
+/// still has them.
+pub fn own_maps(game: GameId, copy: &Path, from: &Path) -> Vec<Files> {
+    let places = map_folders(game).iter().filter(|f| f.1).filter_map(|f| at(from, f.0)?.strip_prefix(from).ok().map(Path::to_path_buf));
+    absent(copy, from, places.collect())
+}
+
+/// Of these files and folders in `from`, what this copy lacks.
+pub fn absent(copy: &Path, from: &Path, mut places: Vec<PathBuf>) -> Vec<Files> {
     let mut out: Vec<Files> = Vec::new();
-    let mut places = crate::copies::beside(game, from);
     while let Some(place) = places.pop() {
         let full = from.join(&place);
         if full.is_dir() {

@@ -5,7 +5,7 @@
 //! The pictures go on being loaded during a match; after a restart both go on where they stopped, until they are there or
 //! somebody has stopped them. Not on a phone: there the page has a button for the pictures, and the games stay where they are.
 
-use super::{Home, folders, gather, sources::HD};
+use super::{Home, folders, gather, own, sources::HD};
 use crate::{hd, remembered};
 use serde_json::json;
 use std::path::PathBuf;
@@ -83,17 +83,6 @@ pub(super) fn unsettled() -> Vec<String> {
     here.into_iter().filter(|t| !known.as_array().is_some_and(|all| all.iter().any(|k| k == t))).collect()
 }
 
-/// It is read from where nobody else changes it already: beside the program, as with an edition of one's own, or from a folder
-/// that whoever starts the program has named. A copy of that would only take room.
-fn stands_alone(game: GameId) -> bool {
-    let named = match game {
-        GameId::S4 => "WUSEL_DATA".to_owned(),
-        g => format!("WUSEL_DATA_{}", tag(g).to_uppercase()),
-    };
-    let beside = |f: PathBuf| wusel_formats::home::program_folder().is_some_and(|p| f.starts_with(p));
-    std::env::var_os(named).is_some_and(|v| !v.is_empty()) || files::folder(game).is_some_and(beside)
-}
-
 fn wanted(what: &str) -> Vec<String> {
     remembered::get(what).as_array().into_iter().flatten().filter_map(|t| t.as_str().map(String::from)).collect()
 }
@@ -148,7 +137,7 @@ impl Home {
     }
 
     fn fetch_copy(&mut self, game: GameId, on: bool) {
-        want(COPIES, tag(game), on && self.menu.world.own_copies.is_some() && !super::own::has_copy(game) && !stands_alone(game));
+        want(COPIES, tag(game), on && self.menu.world.own_copies.is_some() && own::is_confirmed(game) && !own::has_copy(game) && !own::stands_alone(game));
         if on { self.go_on_copying() } else { self.own_step(wusel_menu::OwnStep::Stop) }
     }
 
@@ -241,9 +230,9 @@ impl Home {
     }
 
     fn copy_of(&self, game: GameId) -> Option<Fetch> {
-        let c = self.menu.world.own_copies.as_ref().filter(|_| !stands_alone(game))?;
+        let c = self.menu.world.own_copies.as_ref().filter(|_| !own::stands_alone(game))?;
         Some(match &c.now {
-            _ if super::own::has_copy(game) => Fetch::Here,
+            _ if own::has_copy(game) => Fetch::Here,
             Some((t, part)) if t == tag(game) => Fetch::Coming(*part),
             _ => c.failed.clone().map_or(Fetch::Away, Fetch::Failed),
         })

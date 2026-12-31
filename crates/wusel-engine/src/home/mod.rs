@@ -340,7 +340,7 @@ pub struct Home {
     wrapping: Option<wrapping::Work>,
     tidying: Option<tidying::Work>,
     /// Whether the files of Settlers IV are as we know them is looked up.
-    genuine: Option<genuine::Looking>,
+    genuine: genuine::Looking,
     /// The window is there, with sound and devices.
     awake: bool,
     /// When (`clock`) the skin moves something the next time.
@@ -810,7 +810,7 @@ impl Home {
             old_place: None,
             wrapping: None,
             tidying: None,
-            genuine: None,
+            genuine: genuine::Looking::default(),
             awake: false,
             lively: 0.0,
             touched: 0.0,

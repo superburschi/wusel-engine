@@ -6,6 +6,7 @@ license.workspace = true
 description = "Writes files so that they are always the old or the new one, whoever else writes them"
 
 [dependencies]
+sha2 = "0.10"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs"] }
