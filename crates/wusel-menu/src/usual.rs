@@ -1403,6 +1403,7 @@ fn standing(page: &Page, room: &Room) -> Node {
         kids.push(row(foot).gap(12.0));
     }
     let (x, y) = page.spot.unwrap_or((0.5, 0.5));
+    let y = if page.clear > 0.0 { (1.0 - page.clear * room.h / (room.h - CLOCK - h).max(1.0)).clamp(0.0, y) } else { y };
     let window = column(kids).gap(8.0).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h)).id(WINDOW).anchor(x, y);
     column(vec![space().height(Len::Units(CLOCK)), stack(vec![window]).fill()]).gap(0.0).fill()
 }

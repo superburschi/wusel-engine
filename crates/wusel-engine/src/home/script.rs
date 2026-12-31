@@ -116,11 +116,11 @@ impl On {
             On::Table(t) => {
                 let (session, bar, _) = t.bar();
                 let bar = aside::bar_of(session, bar.as_deref());
-                aside::Place { table: Some(t), scene: None, views: &[], beside: None, size, bar }
+                aside::Place { table: Some(t), scene: None, views: &mut [], beside: None, size, bar }
             }
             On::Scene(s) => {
                 let bar = aside::bar_of(&s.scene.session, s.bar.as_ref());
-                aside::Place { table: None, scene: Some(&mut s.scene), views: &s.views, beside: s.beside.as_mut(), size, bar }
+                aside::Place { table: None, scene: Some(&mut s.scene), views: &mut s.views, beside: s.beside.as_mut(), size, bar }
             }
         }
     }

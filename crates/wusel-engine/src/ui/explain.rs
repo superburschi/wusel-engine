@@ -175,7 +175,7 @@ impl Ui {
             }
         };
         let [x, y] = match spot {
-            Some(spot) => under(spot, size, screen),
+            Some(spot) => self.beside_statistics(under(spot, size, screen), size),
             None => place(thing, y, area, size, [screen[0], bottom]),
         };
         let all = [x, y, size[0], size[1]];

@@ -7747,6 +7747,13 @@ fn the_statistics_of_a_running_match_are_a_window() {
         assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), None));
         assert_eq!(d.at("window-back"), None, "{name}");
         assert_eq!(d.menu.statistics_window(&d.ui).expect("a window").0, small, "{name}");
+        // (over what the game has at the lower edge, as far as there is room)
+        let area = d.ui.measures().area;
+        d.menu.world.window.clear = 0.3;
+        d.menu.refresh(&mut d.ui);
+        d.wait(0.3);
+        let (over, _) = d.menu.statistics_window(&d.ui).expect("a window");
+        assert!(over.bottom() <= area.y + 0.7 * area.h + 2.0 && over.x == small.x && over.y >= area.y, "{name}: {over:?}");
         d.click("window-size");
         assert_eq!(d.asked(|o| *o == Out::WindowSmall(false)), 1);
         // (one way to close it is enough)

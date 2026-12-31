@@ -2094,7 +2094,7 @@ impl Ui {
             && !name.is_empty()
         {
             let size = self.name_size(&name);
-            let at = explain::under(at, size, [screen.0 as f32, screen.1 as f32]);
+            let at = self.beside_statistics(explain::under(at, size, [screen.0 as f32, screen.1 as f32]), size);
             self.draw_name((device, queue), cache, batch, &name, at);
         }
     }

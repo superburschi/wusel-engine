@@ -57,7 +57,7 @@ pub(crate) enum Who {
 pub(crate) struct Place<'a> {
     pub table: Option<&'a mut Play>,
     pub scene: Option<&'a mut Scene>,
-    pub views: &'a [View],
+    pub views: &'a mut [View],
     pub beside: Option<&'a mut Beside>,
     /// Of the window.
     pub size: (u32, u32),
@@ -82,6 +82,10 @@ struct Theirs {
 }
 
 impl Place<'_> {
+    fn scene_of(&mut self, n: usize) -> Option<&mut Scene> {
+        if n == 0 { self.scene.as_deref_mut() } else { self.views.get_mut(n - 1).map(|v| &mut v.scene) }
+    }
+
     fn running(&self) -> Option<&Match> {
         // (beside a scene the table has no match of its own)
         let session = self.table.as_ref().map(|t| &t.session).or(self.scene.as_ref().map(|s| &s.session));
@@ -113,6 +117,22 @@ impl Place<'_> {
     }
 
     /// Nothing: nobody is there any more.
+    /// The view with this number in the window, and its part of it.
+    fn view(&mut self, n: usize) -> Option<(&mut Scene, [u32; 4])> {
+        let Layout { views, .. } = split::layout(self.views.len() + 1, self.beside.as_deref(), self.size.0, self.size.1);
+        let sc = if n == 0 { self.scene.as_deref_mut()? } else { &mut self.views.get_mut(n - 1)?.scene };
+        Some((sc, *views.get(n)?))
+    }
+
+    /// How much of the height of a part of the window belongs to the chat at its lower edge.
+    fn talk(&mut self, who: Who, part: [u32; 4]) -> f32 {
+        let Who::View(n) = who else { return 0.0 };
+        let Some((sc, [_, y, w, h])) = self.view(n) else { return 0.0 };
+        let Some(top) = sc.ui.news_begin() else { return 0.0 };
+        let below = (y + h) as f32 - y as f32 - top * panel_size::scale_of((w, h));
+        (below / part[3].max(1) as f32).clamp(0.0, 1.0)
+    }
+
     fn theirs(&mut self, who: Who) -> Option<Theirs> {
         let at = |t: &Play, seat: usize| t.open_house(seat).map(|(part, house)| Theirs { part, house });
         match who {
@@ -181,6 +201,8 @@ struct Aside {
     home: Option<Box<Home>>,
     /// Where it is, in pixels of the window.
     at: Option<Rect>,
+    /// How much of the height of its part the chat has, see [`Aside::stay_above`].
+    clear: f32,
     /// Went down on it.
     held: Vec<MouseButton>,
     fingers: Vec<u64>,
@@ -240,6 +262,7 @@ impl Aside {
         });
         Self {
             who: w.who,
+            clear: 0.0,
             part,
             standing,
             figure,
@@ -289,6 +312,16 @@ impl Aside {
         self.show(other.then_some(house));
     }
 
+    /// So much of the height below is the chat's: the small one with the statistics stands above that.
+    fn stay_above(&mut self, clear: f32) {
+        self.clear = clear;
+        if let Some(home) = self.home.as_mut().filter(|h| self.standing.is_some() && h.menu.world.window.clear != clear) {
+            home.menu.world.window.clear = clear;
+            home.menu.refresh(&mut home.ui);
+            self.stirred = true;
+        }
+    }
+
     /// What was read may be there now. False: nothing comes any more.
     fn look(&mut self, gpu: &Gpu, format: wgpu::TextureFormat) -> bool {
         let ready = match self.coming.as_ref().map(|c| c.0.try_recv()) {
@@ -309,7 +342,7 @@ impl Aside {
                 } else if let Some((stand, _)) = &mut self.standing {
                     let Some(stand) = stand.take() else { return false };
                     (home.menu.world.ended, home.menu.world.result) = (stand.0, Some(stand.1));
-                    home.menu.world.window = window_now(game);
+                    home.menu.world.window = Window { clear: self.clear, ..window_now(game) };
                     home.over_match(Goal::Statistics, game);
                     if let Some(key) = self.figure.take() {
                         home.menu.show_figure(&mut home.ui, key);
@@ -590,11 +623,32 @@ impl Asides {
         let Some(m) = on.running() else { return };
         let all = if let About::House { player, .. } = w.about { Some(nameless(m, player)) } else { None };
         let game = m.games().first().copied();
-        self.all.push(Aside::new(w, now, all, game, self.picture.is_none(), gpu.clone(), format));
+        let clear = on.talk(w.who, now.part);
+        self.all.push(Aside { clear, ..Aside::new(w, now, all, game, self.picture.is_none(), gpu.clone(), format) });
+    }
+
+    /// The statistics and the chat do not cover each other: whichever somebody has wanted last is there.
+    fn beside_chat(&mut self, on: &mut Place) {
+        for n in 0..=on.views.len() {
+            let of = self.all.iter().position(|a| a.standing.is_some() && a.who == Who::View(n));
+            let at = of.and_then(|of| self.all[of].at);
+            // (nobody has to know where the view is as long as there are none)
+            let view = if at.is_some() { on.view(n) } else { on.scene_of(n).map(|sc| (sc, [0, 0, 1, 1])) };
+            let Some((sc, [x, y, w, h])) = view else { continue };
+            let k = panel_size::scale_of((w, h));
+            let over = at.map(|r| [(r.x - x as f32) / k, (r.y - y as f32) / k, r.w / k, r.h / k]);
+            // (what says how it has ended stays until somebody has read it)
+            if sc.ui.news_below(over)
+                && let Some(of) = of.filter(|of| !self.all[*of].tells_the_end())
+            {
+                self.all.remove(of);
+            }
+        }
     }
 
     /// Before a picture of the match, `dt` seconds after the last one.
     pub fn frame(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, dt: f32, on: &mut Place) -> Vec<Wish> {
+        self.beside_chat(on);
         if self.is_idle() {
             return Vec::new();
         }
@@ -607,6 +661,7 @@ impl Asides {
                 let Some(mut now) = on.theirs(a.who) else { return false };
                 if a.standing.is_some() {
                     now.part = on.beside_panel(a.who, now.part);
+                    a.stay_above(on.talk(a.who, now.part));
                 }
                 a.follow(now);
             }

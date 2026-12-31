@@ -59,6 +59,9 @@ fn span(seconds: u64) -> u32 {
 /// Where the small window is as long as nobody has moved it.
 const BELOW: (f32, f32) = (0.99, 0.98);
 
+/// How wide the names and numbers beside the curves of the small window are: "Computer 8" fits beside its number.
+const LIST: f32 = 264.0;
+
 /// What somebody looks at.
 #[derive(Clone, Default)]
 pub struct Shown {
@@ -333,8 +336,8 @@ impl Board {
         chart.marks.clear();
         let mut beside = Vec::new();
         beside.extend(self.now.as_ref().map(|_| self.when()));
-        beside.push(self.told(230.0));
-        row(vec![self.curves(*id, chart), column(beside).gap(6.0).width(Len::Units(230.0)).tall()]).align(Align::Stretch, Align::Start).gap(20.0).fill()
+        beside.push(self.told(LIST));
+        row(vec![self.curves(*id, chart), column(beside).gap(6.0).width(Len::Units(LIST)).tall()]).align(Align::Stretch, Align::Start).gap(20.0).fill()
     }
 
     /// `alone`: the table is not beside it, so what everybody had then stands there.
@@ -538,6 +541,7 @@ impl Menu {
         if self.is_window() {
             let w = &self.world.window;
             p.spot = if small { w.small_spot.or(Some(BELOW)) } else { w.spot };
+            p.clear = if small && w.small_spot.is_none() { w.clear } else { 0.0 };
             // (only for whoever has moved it)
             if if small { w.small_spot } else { w.spot }.is_some() {
                 p = p.with("put-back", Body::Items(Items::new("window-backs", vec![self.small("window-back", "window-back", Some(Sign::Undo))])));

@@ -220,7 +220,11 @@ impl Ui {
         let h = 2.0 * flat::PAD[1] + flat::LINE * (1 + rows.len() + last.len()) as f32 + between;
         let spot = self.label.spot().filter(|_| super::explain::at_pointer(self.touch));
         let (x, y) = match spot {
-            Some(spot) => super::explain::under(spot, [w, h], [right - SIDE, self.screen.1 as f32]).into(),
+            // (what it is about stays to be seen)
+            Some(spot) => {
+                let [x, y] = super::explain::under(spot, [w, h], [right - SIDE, self.screen.1 as f32]);
+                (x, y.max(top + high + 8.0))
+            }
             None => ((right - SIDE - w).round(), top + high + 8.0),
         };
         let gpu = (device, queue);

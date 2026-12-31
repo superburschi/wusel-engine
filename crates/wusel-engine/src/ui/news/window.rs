@@ -110,6 +110,10 @@ pub(super) fn lay([w, h]: [f32; 2], left: f32, touch: bool, large: bool, usual: 
     }
 }
 
+fn meet(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+}
+
 /// The part of its way at which a window stands with its corner here.
 fn part_of([w, h]: [f32; 2], left: f32, [_, _, wide, high]: [f32; 4], (x, y): (f32, f32)) -> (f32, f32) {
     let part = |at: f32, way: f32| if way > 0.0 { (at / way).clamp(0.0, 1.0) } else { 0.0 };
@@ -301,11 +305,39 @@ pub(super) enum Holds {
 }
 
 impl Ui {
+    fn usual_lines(&self) -> usize {
+        let tall = !self.touch && self.screen.1 as f32 * self.text.dense >= TALL;
+        if tall { MORE_LINES } else { LINES }
+    }
+
+    /// From here on down is its usual place, whether it is there or not: nothing else puts itself there.
+    pub(crate) fn news_begin(&self) -> Option<f32> {
+        let screen = [self.screen.0 as f32, self.screen.1 as f32];
+        let usual = || lay(screen, super::super::edges::WIDTH, self.touch, false, self.usual_lines(), self.news.may_write, None);
+        self.has_chat().then(usual).map(|l| l.all[1] - (FREE * l.k).round())
+    }
+
+    /// The statistics lie here. The window makes room and only its sign is there, until somebody wants to have the
+    /// window again. True: they do, and the statistics have to go.
+    pub(crate) fn news_below(&mut self, statistics: Option<[f32; 4]>) -> bool {
+        self.news.over = statistics;
+        let meets = self.has_chat() && statistics.is_some_and(|at| meet(at, self.lay_window().all));
+        self.news.wanted &= meets;
+        self.news.yields = meets && !self.news.wanted && self.news.held.is_none() && self.news.typing.is_none();
+        self.news.wanted
+    }
+
+    /// Where a label of this size is that was to be here: beside the statistics, where there is room.
+    pub(in crate::ui) fn beside_statistics(&self, [x, y]: [f32; 2], [w, h]: [f32; 2]) -> [f32; 2] {
+        match self.news.over {
+            Some(at) if meet(at, [x, y, w, h]) && at[0] >= w => [(at[0] - w).floor(), y],
+            _ => [x, y],
+        }
+    }
+
     fn lay_window(&self) -> Laid {
         let screen = [self.screen.0 as f32, self.screen.1 as f32];
-        let tall = !self.touch && screen[1] * self.text.dense >= TALL;
-        let lines = if tall { MORE_LINES } else { LINES };
-        let lay = |left| lay(screen, left, self.touch, self.news.size == Size::Large, lines, self.news.may_write, self.news.spot);
+        let lay = |left| lay(screen, left, self.touch, self.news.size == Size::Large, self.usual_lines(), self.news.may_write, self.news.spot);
         // (beside a wide page of the panel that reaches down so far)
         let usual = lay(super::super::edges::WIDTH);
         lay(self.beside_pages(usual.all[3]))
@@ -358,6 +390,7 @@ impl Ui {
 
     pub(in crate::ui) fn news_dropped(&mut self) {
         if let Some(Holds::Window(..)) = self.news.held.take() {
+            self.news.wanted = true;
             let spot = self.news.spot;
             crate::settings::update(|s| s.chat_spot = spot);
         }
@@ -416,7 +449,7 @@ impl Ui {
         let all = self.listed(tab, past);
         self.news.stands |= self.news.typing.is_some() || !all.is_empty();
         self.news.laid = None;
-        if self.news.is_folded() || !self.news.stands {
+        if self.news.is_folded() || !self.news.stands || self.news.yields {
             return self.draw_opener(gpu, cache, batch);
         }
         if tab != Tab::Notes {
@@ -715,7 +748,8 @@ impl Ui {
         pen.say(&mut self.text, &count, (px(19.0), true), INK, [at[0] + side, at[1], side]);
         self.news.pictures = kept;
         self.news.area = Some(at);
-        self.news.drawn.push((at, Press::Size(Size::Open), Some(tr!("messages-unfold"))));
+        let size = if self.news.is_folded() { Size::Open } else { self.news.size };
+        self.news.drawn.push((at, Press::Size(size), Some(tr!("messages-unfold"))));
     }
 }
 
@@ -731,10 +765,6 @@ mod tests {
 
     fn holds(a: [f32; 4], b: [f32; 4]) -> bool {
         b[0] >= a[0] && b[1] >= a[1] && b[0] + b[2] <= a[0] + a[2] && b[1] + b[3] <= a[1] + a[3]
-    }
-
-    fn meet(a: [f32; 4], b: [f32; 4]) -> bool {
-        a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
     }
 
     /// Everything is within the window, nothing covers anything else, and it leaves the land its room.
@@ -767,6 +797,31 @@ mod tests {
     }
 
     /// It stands where somebody has put it, in a window of another size, too.
+    /// The statistics lie over it: its sign is there, until somebody presses that, writes, or puts the window there.
+    #[test]
+    fn it_makes_room_for_the_statistics() {
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
+        (ui.news.spot, ui.news.may_write) = (None, true);
+        ui.screen = (1920, 1080);
+        ui.news.size = Size::Open;
+        let [large, small] = [[350.0, 116.0, 1504.0, 890.0], [1290.0, ui.news_begin().unwrap() - 365.0, 620.0, 365.0]];
+        assert!(!ui.news_below(Some(small)) && !ui.news.yields, "there is room for both");
+        assert!(!ui.news_below(Some(large)) && ui.news.yields);
+        ui.size_news(Size::Open);
+        assert!(ui.news_below(Some(large)) && !ui.news.yields);
+        // (they are gone, and come again)
+        assert!(!ui.news_below(None) && !ui.news_below(Some(large)) && ui.news.yields);
+        ui.hear(0, Vec::new(), Some(""), None, true);
+        assert!(ui.news_below(Some(large)) && !ui.news.yields);
+        // a label goes to the left of them where it can
+        assert_eq!(ui.beside_statistics([72.0, 317.0], [316.0, 156.0]), [34.0, 317.0]);
+        assert_eq!(ui.beside_statistics([20.0, 317.0], [316.0, 156.0]), [20.0, 317.0]);
+        ui.news_below(None);
+        assert_eq!(ui.beside_statistics([72.0, 317.0], [316.0, 156.0]), [72.0, 317.0]);
+    }
+
     #[test]
     fn it_is_put_somewhere_and_back() {
         for (screen, touch) in SCREENS {

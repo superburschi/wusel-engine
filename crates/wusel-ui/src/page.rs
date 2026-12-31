@@ -64,6 +64,8 @@ pub struct Page {
     /// A page that is a window: how far to the right and down in what is free it stands, 0 to 1.
     /// `None`: in the middle.
     pub spot: Option<(f32, f32)>,
+    /// So much of the height below that window is somebody else's, 0 to 1.
+    pub clear: f32,
 }
 
 /// See [`Page::about`].
