@@ -2316,6 +2316,47 @@ fn settlers_iv_has_two_menus() {
     }
 }
 
+/// Nothing is only in one of the two menus of Settlers IV, for somebody alone and where several play. Where one of them has it
+/// in another place that is said here.
+#[test]
+fn both_menus_of_settlers_iv_have_everything() {
+    let ways = |ours: bool, alone: bool| {
+        let mut w = sample::drawn(sample::original(GameId::S4), ours);
+        let like = w.options.iter().find(|o| o.key == "updates").cloned().unwrap();
+        w.options.retain(|o| o.key != "experimental");
+        w.options.push(Opt { key: "experimental".into(), value: 1, ..like });
+        if alone {
+            w.people.truncate(1);
+        }
+        let mut d = desk(w);
+        let mut all = std::collections::BTreeSet::new();
+        let mut look = |d: &Desk| {
+            let page = d.menu.shown();
+            let items = page.parts.iter().filter_map(|p| if let Body::Items(l) = &p.body { Some(l.items.iter()) } else { None }).flatten();
+            all.extend(items.chain(&page.aside).filter(|i| !i.id.is_none()).map(|i| d.menu.name_of(i.id).to_string()).filter(|n| !n.contains(':')));
+        };
+        for page in ["start", "extras", "options", "profile", "maps", "saves"] {
+            d.show(page);
+            look(&d);
+        }
+        d.menu.open(&mut d.ui, "start");
+        if ours {
+            d.say("single", What::Press);
+            look(&d);
+        }
+        all
+    };
+    for alone in [true, false] {
+        let (new, old) = (ways(true, alone), ways(false, alone));
+        // (whose finer pictures and whose program these are stands among the credits)
+        let gone: Vec<&String> = old.difference(&new).filter(|n| !["hd-patch", "engine"].contains(&n.as_str())).collect();
+        // ("Single player" is a page only in ours, whose line with the version leads to what is new; the last match is the first
+        // line behind "Load game" in the other one, and random maps are a tab of its maps)
+        let more: Vec<&String> = new.difference(&old).filter(|n| !["single", "which-version", "continue", "generator", "back"].contains(&n.as_str())).collect();
+        assert!(gone.is_empty() && more.is_empty(), "alone {alone}: only in the old one {gone:?}, only in ours {more:?}");
+    }
+}
+
 /// Whose the main menu is: the settings call it as the first page does, in every language.
 #[test]
 fn the_main_menu_in_the_settings() {

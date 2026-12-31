@@ -58,7 +58,7 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
     let edge = if low || slim { 16.0 } else { 44.0 };
     let gap = if low { 8.0 } else { 12.0 };
 
-    let as_wide = |i: &Item| wide(&i.name, Role::Label, theme) + 30.0 + theme.gap + 34.0;
+    let as_wide = |i: &Item| wide(&i.name, Role::Label, theme) + 30.0 + theme.gap + 34.0 + if i.badge.is_empty() { 0.0 } else { 30.0 };
     let its_few: Vec<&Item> = s.alike.iter().filter(|a| a.is_tidy()).flat_map(|a| a.small.iter().copied()).filter(|i| i.sign != Some(Sign::Trial)).collect();
     let widest = few.iter().chain(&its_few).map(|i| as_wide(i)).fold(30.0 + theme.gap + 34.0, f32::max);
     // (two of them side by side are as wide as one of the others; where there is room every page of
@@ -458,6 +458,9 @@ impl<'a> Start<'a> {
         // (what is still being tried out says so)
         if i.sign == Some(Sign::Trial) && !i.note.is_empty() {
             what.push(note(&i.note).tone(Tone::Accent).lines(1));
+        }
+        if !i.badge.is_empty() {
+            what.push(label(&i.badge).tone(Tone::Accent).lines(1));
         }
         let what = row(what);
         acts(i, press(i.id, what).plate(Plate::Button))

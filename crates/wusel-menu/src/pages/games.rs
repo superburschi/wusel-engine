@@ -551,8 +551,9 @@ impl Menu {
         let editor = (can.editor && (ours || g != GameId::S1)).then(|| self.small("editor", "editor-short", Some(Sign::Brush)));
         let options = self.small("options", "options", Some(Sign::Gear));
         if ours {
-            let me = (w.people.len() < 2 && !w.together()).then(|| self.small("people", "profile-friends", Some(Sign::Person)));
-            main.extend(me.into_iter().chain(editor).chain([options]));
+            // (also beside those who play here together: it is the only way there; the number is that of the friends who are there)
+            let me = Item { badge: self.friends_here(), ..self.small("people", "profile-friends", Some(Sign::Person)) };
+            main.extend([me].into_iter().chain(editor).chain([options]));
         } else {
             main.extend([self.small("behind:support", "support", Some(Sign::Ask)), options].into_iter().chain(editor));
         }
@@ -617,8 +618,7 @@ impl Menu {
             Some(name) => named(me, &self.tw("profile-of", &[("name", name)])),
             None => me,
         };
-        let friends = w.online.friends.iter().filter(|f| f.state != Presence::Offline).count();
-        main.push(Item { badge: if friends > 0 { friends.to_string().into() } else { "".into() }, ..me });
+        main.push(Item { badge: self.friends_here(), ..me });
         main.push(self.small("extras", "support", Some(Sign::Ask)));
         // (for now: see `Menu::open_showcase`)
         main.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }));
@@ -654,6 +654,12 @@ impl Menu {
         p.with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
     }
 
+    /// How many friends are there now; empty if none is.
+    fn friends_here(&self) -> Rc<str> {
+        let all = self.world.online.friends.iter().filter(|f| f.state != Presence::Offline).count();
+        if all > 0 { all.to_string().into() } else { "".into() }
+    }
+
     /// "Help" on the first page of Settlers IV: a page of its own with everything that explains the game, whom to tell about
     /// mistakes, and whose work it is.
     pub(crate) fn support_of_four(&self) -> Page {
@@ -665,6 +671,8 @@ impl Menu {
         all.extend(more("report", "report-bug", true));
         all.extend(more("credits", "credits", true));
         all.extend(more("discord", "discord", true));
+        all.extend(more("book", "book", self.has_book()));
+        all.extend(more("chains", "chains", !w.have().is_empty()));
         all.extend(more("intro", "intro", w.games.iter().any(|x| x.tag == tag(g) && x.intro)));
         // (whoever looks for mistakes: only while the option for that is on)
         all.extend(self.test_match(Rank::Small));
@@ -788,7 +796,8 @@ impl Menu {
     /// The computer players somebody makes have their page behind the options there, for whoever wants to see what is
     /// still being tried out.
     pub(crate) fn to_minds(&self) -> Option<Item> {
-        (self.has_help_page() && self.world.can.minds && self.experiments()).then(|| self.small("minds", "minds", None))
+        let here = self.has_help_page() || self.is_page_of_four();
+        (here && self.world.can.minds && self.experiments()).then(|| self.small("minds", "minds", None))
     }
 
     /// All that explains the game, whom to tell about mistakes, the film it begins with and whose work all of this is.
