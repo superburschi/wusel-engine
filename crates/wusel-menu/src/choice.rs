@@ -87,6 +87,12 @@ pub fn drawing(game: &str) -> Option<&'static [u8]> {
     })
 }
 
+/// What the map does while the mouse pulls it to the right: it goes with the mouse, or against it. Width, height and pixels.
+pub fn drag(with: bool) -> Option<(u32, u32, Vec<u8>)> {
+    let file: &[u8] = if with { include_bytes!("../signs/drag-with.webp") } else { include_bytes!("../signs/drag-against.webp") };
+    wusel_ui::files::decode(file).inspect_err(|e| log::error!("a picture of the map: {e}")).ok()
+}
+
 /// The pixels of [`sign`]: width, height, straight sRGB with alpha. `here`: the game is installed;
 /// the sign of another one is grey and faint.
 pub fn drawn_sign(game: &str, here: bool) -> Option<(u32, u32, Vec<u8>)> {

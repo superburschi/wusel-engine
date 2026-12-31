@@ -84,6 +84,8 @@ pub struct Pages {
     pub by_itself: bool,
     /// The menu of this game opens as soon as the pictures of its grounds are there.
     pub awaits: Option<GameId>,
+    /// What was chosen while a game is set up.
+    pub settling: which_ground::Settling,
     /// The first menu opens as soon as its look is there.
     pub dressing: Option<games::Dressing>,
     /// The start page of an original game shows what one can play alone.

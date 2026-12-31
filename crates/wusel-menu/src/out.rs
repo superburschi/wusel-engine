@@ -350,6 +350,12 @@ pub enum Out {
     /// Somebody was told that their files of Settlers IV are not as we know them (`World::odd`); `true`: they go on with them,
     /// and the makers of the program are to hear which these are.
     OddTold(bool),
+    /// Somebody opens the menu of this game for the first time: what the program does by itself for it may begin.
+    Settling(GameId),
+    /// And has gone on from there: nobody is asked about it again.
+    Settled(GameId),
+    /// Load the finer pictures of Settlers IV (`finer`) or make our copy of the game, or not (`World::settling`).
+    Fetch { finer: bool, on: bool },
     /// The answer to whether there shall be an icon on the desktop (`Keeping::asks_desktop`).
     DesktopIcon(bool),
 }

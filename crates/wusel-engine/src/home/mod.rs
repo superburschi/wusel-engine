@@ -38,6 +38,7 @@ mod own;
 mod pictures;
 mod places;
 mod platform;
+mod previews;
 pub mod playback;
 pub mod strip;
 mod hit;
@@ -51,6 +52,7 @@ mod noise;
 pub mod script;
 mod seen;
 pub mod minds;
+mod settling;
 mod shell;
 pub(crate) mod saving;
 pub mod sources;
@@ -330,6 +332,11 @@ pub struct Home {
     along: Option<std::sync::mpsc::Receiver<along::Found>>,
     /// Copies of the games are being made or deleted.
     owning: Option<own::Work>,
+    /// The game that is being set up, and why its finer pictures cannot be had.
+    settling: Option<GameId>,
+    finer_failed: Option<String>,
+    /// Pictures of menus that are being drawn.
+    previews: Vec<(Pic, std::sync::mpsc::Receiver<Image>)>,
     /// Everything is being put into one folder or file, or back.
     wrapping: Option<wrapping::Work>,
     tidying: Option<tidying::Work>,
@@ -648,6 +655,7 @@ impl Home {
                 one: tidying::one_now(),
                 starts_over: crate::fresh::is_due(),
                 ground_is_open: options::ground_is_open(),
+                unsettled: settling::unsettled(),
                 first_day: first_day::offered(),
                 campaigns: gather::campaigns(language),
                 progress: progress(),
@@ -797,6 +805,9 @@ impl Home {
             hands: None,
             along: None,
             owning: None,
+            settling: None,
+            finer_failed: None,
+            previews: Vec::new(),
             old_place: None,
             wrapping: None,
             tidying: None,
@@ -839,6 +850,7 @@ impl Home {
         if window {
             home.wake();
             home.complete_copies();
+            home.resume_settling();
         }
         Ok(home)
     }
@@ -873,6 +885,39 @@ impl Home {
             self.paint.set(&self.gpu.device, &self.gpu.queue, pic, i.w, i.h, &i.rgba);
         }
         self.menu.grounds(&mut self.ui, now);
+    }
+
+    /// A picture of the menu of a game, on a thread of its own.
+    fn draw_preview(&mut self, pic: Pic, game: &str, ours: bool) {
+        let Some(game) = gather::game_of(game) else { return };
+        let size = |m: &wusel_menu::world::MapEntry| m.game == game;
+        let map = self.menu.world.maps.iter().find(|m| size(m)).map(|m| m.path.clone());
+        let (send, made) = std::sync::mpsc::channel();
+        let gpu = self.gpu.clone();
+        let work = move || match previews::menu(&gpu, game, ours, map) {
+            Ok(i) => _ = send.send(i),
+            Err(e) => log::warn!("no picture of the menu of {game:?}: {e:#}"),
+        };
+        match std::thread::Builder::new().name("menu".into()).spawn(work) {
+            Ok(_) => self.previews.push((pic, made)),
+            Err(e) => log::error!("no thread for the picture of a menu: {e}"),
+        }
+    }
+
+    fn take_previews(&mut self) {
+        let (ui, fresh, menu) = (&mut self.ui, &mut self.fresh, &mut self.menu);
+        self.previews.retain(|(pic, made)| match made.try_recv() {
+            Ok(i) => {
+                ui.lend(*pic, i.w as f32, i.h as f32);
+                fresh.push_back((*pic, i));
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                menu.no_picture(ui, *pic);
+                false
+            }
+        });
     }
 
     /// The window is to be seen: with sound and controllers from now on.
@@ -1200,6 +1245,7 @@ impl Home {
                 Some(Picture::Report) => self.report_picture(pic),
                 // (they are there before anybody can see them, and stay: see `lands::hand_over`)
                 Some(Picture::Ground(_)) => {}
+                Some(Picture::Menu(game, ours)) => self.draw_preview(pic, &game, ours),
                 Some(Picture::Land(_)) => {
                     if let Some(map) = &self.map {
                         let repeat = self.menu.world.setup.as_ref().map(|s| s.repeat.clone()).unwrap_or_default();
@@ -1386,6 +1432,7 @@ impl Home {
             self.ui.land(pic, &i);
             self.fresh.push_back((pic, i));
         }
+        self.take_previews();
         while let Some(later) = &self.later {
             match later.try_recv() {
                 Ok(all) => self.ui.bring(all, false),
@@ -1454,6 +1501,7 @@ impl Home {
         changed |= self.look_beside();
         changed |= self.look_setup();
         changed |= self.look_own();
+        changed |= self.look_settling();
         changed |= self.look_edition();
         changed |= self.look_places();
         changed |= self.look_report();

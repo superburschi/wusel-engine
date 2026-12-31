@@ -454,6 +454,7 @@ impl Menu {
             "duel" => self.first_armies(),
             "edition" => self.out(Out::Edition(EditionStep::Look)),
             "places" | "cleanup" => self.out(Out::Places(PlacesStep::Look)),
+            "landscape" => self.begin_settling(),
             "online" => self.out(Out::Look(true)),
             "library" => self.out(Out::Offers(false)),
             "briefing" if !self.at.quiet => self.read_aloud(),
@@ -560,8 +561,8 @@ impl Menu {
             }
             "setup" => return self.out(Out::Quit),
             "update" => return self.play_old(),
-            // (as each map is made)
-            "landscape" => return self.take_ground(ui, 0),
+            // (everything has a good answer already)
+            "landscape" => return self.settled(ui),
             _ => {}
         }
         if self.page() == "free" && !self.at.leaving && self.world.together() && self.others() {

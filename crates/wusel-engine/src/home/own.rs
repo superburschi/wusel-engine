@@ -11,7 +11,7 @@ use crate::{hd, paths, settings};
 use std::io::{ErrorKind, Result};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use wusel_files::carry::{self, Plan, Watch};
 use wusel_formats::home;
@@ -165,6 +165,14 @@ fn title(tag: &str) -> &'static str {
     gather::game_of(tag).map_or("HD", GameId::title)
 }
 
+/// There is a whole one.
+pub(super) fn has_copy(game: GameId) -> bool {
+    our_copy(game).is_some_and(|c| carry::origin(&c).is_some())
+}
+
+/// A copy is made although no page is there: the next pages do not begin with it a second time.
+static COPYING: AtomicBool = AtomicBool::new(false);
+
 fn our_copy(game: GameId) -> Option<PathBuf> {
     files::folders(game).into_iter().find(|f| is_ours(f))
 }
@@ -240,6 +248,41 @@ impl Home {
             }
             _ => {}
         }
+    }
+
+    /// Our copy of this game is used from now on, if there is one. True if nothing has to be done for it any more.
+    pub(super) fn takes_copy(&mut self, game: GameId) -> bool {
+        let Some(copy) = our_copy(game).filter(|_| has_copy(game)) else { return false };
+        if !is_used(tag(game)) {
+            self.use_copy(tag(game), &copy);
+        }
+        true
+    }
+
+    /// Make our copy of this game, in the background. False if there is nothing to copy or no place for it.
+    pub(super) fn copy_one(&mut self, game: GameId) -> bool {
+        let Some(c) = &mut self.menu.world.own_copies else { return false };
+        // (one after the other)
+        if self.owning.is_some() || COPYING.load(Ordering::Relaxed) {
+            return true;
+        }
+        let tag = tag(game).to_owned();
+        (c.failed, c.now) = (None, Some((tag.clone(), 0.0)));
+        COPYING.store(true, Ordering::Relaxed);
+        self.begin_work(vec![tag.clone()], 1, false, move |tell, at, watch| {
+            let work = || {
+                let bytes = plan(&tag).map_or(0, |p| p.bytes());
+                if carry::room(&home::copies()).is_some_and(|free| free < bytes) {
+                    return Err(ErrorKind::StorageFull.into());
+                }
+                _ = tell.send(News::Begun(vec![tag.clone()], bytes));
+                copy_all(&[tag.clone()], at, watch, tell)
+            };
+            let done = work();
+            COPYING.store(false, Ordering::Relaxed);
+            done
+        });
+        true
     }
 
     fn copy_with(&mut self, tags: Vec<String>, bytes: u64, job: impl FnOnce(&Sender<News>, &AtomicUsize, &Watch) -> Result<()> + Send + 'static) {
@@ -360,6 +403,7 @@ impl Home {
                     (c.looking, c.free) = (false, carry::room(&home::copies()));
                 }
                 News::End(result) => {
+                    self.copied(result.as_ref().err().is_some_and(|e| e.kind() == ErrorKind::Interrupted));
                     let unasked = self.owning.take().filter(|w| w.unasked);
                     let Some(c) = &mut self.menu.world.own_copies else { continue };
                     c.now = None;
@@ -370,6 +414,7 @@ impl Home {
                     let Some(w) = unasked else {
                         c.failed = failed;
                         self.shelf_changed();
+                        self.go_on_copying();
                         continue;
                     };
                     if !w.tags.is_empty() {
@@ -383,6 +428,7 @@ impl Home {
                     if self.menu.page() == "own-copies" {
                         self.look_at_games();
                     }
+                    self.go_on_copying();
                 }
             }
         }

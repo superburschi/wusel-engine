@@ -339,6 +339,9 @@ impl Home {
                 settings::set_last_seen_version(online::VERSION);
                 self.menu.world.news.iter_mut().for_each(|n| n.new = false);
             }
+            Out::Settling(game) => self.settle(game),
+            Out::Settled(game) => self.settled(game),
+            Out::Fetch { finer, on } => self.fetch(finer, on),
             Out::Welcomed => {
                 crate::desktop::settle();
                 settings::set_first_launch_done();
