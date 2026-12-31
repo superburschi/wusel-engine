@@ -16,7 +16,7 @@ impl Ui {
         let text = tr!("minutes-ahead", n = minutes);
         let w = (self.text.line_width(&text, 6) + 40.0).round();
         // (below the sign of the peace)
-        let y = self.peace_sign().map_or(0.0, |(.., r)| r[1] + r[3] + 2.0);
+        let y = self.top_signs().last().map_or(0.0, |(.., r)| r[1] + r[3] + 2.0);
         let x = (210.0 + (self.screen.0 as f32 - 210.0 - w) / 2.0).max(210.0).round();
         self.draw_button(gpu, cache, sets, batch, white, [x, y, w, HIGH], false, false);
         self.text.draw(gpu.0, gpu.1, &mut cache.atlas, batch, &text, 6, [x, y, w, HIGH - LINE], Align::Center, true, false);

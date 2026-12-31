@@ -1059,7 +1059,7 @@ impl Ui {
         // (where the panel goes on to the lower edge it has its ground already)
         if boxes || self.ground().is_none() {
             area[3] = all.end() + FRAME - area[1];
-            self.draw_box(gpu, cache, sets, batch, rect(area));
+            self.draw_panel_box(gpu, cache, sets, batch, rect(area));
         }
         let hover = self.pointer;
         let pull = self.glance.pull.filter(|p| p.pulled);
@@ -1197,9 +1197,9 @@ impl Ui {
         let back = sizes.pic + sizes.gap;
         let room = Room { right: right as i32, top: 0, width: (right - left) as i32 - back, height: h };
         let mut bar = places::bar(room, sizes, &numbers, people, time);
-        // (below the sign of the peace, where the two would lie on each other)
-        if let Some((.., sign)) = self.peace_sign().filter(|(.., r)| r[0] + r[2] > (bar.area[0] - back) as f32) {
-            bar = places::bar(Room { top: sign[3] as i32, ..room }, sizes, &numbers, people, time);
+        // (below the signs at the top, where the two would lie on each other)
+        if let Some((.., sign)) = self.top_signs().into_iter().rfind(|(.., r)| r[0] + r[2] > (bar.area[0] - back) as f32) {
+            bar = places::bar(Room { top: (sign[1] + sign[3]) as i32, ..room }, sizes, &numbers, people, time);
         }
         let places::Bar { area: [x, y, wide, high], cells, time: at_time, sign } = bar;
         let (area, pic) = ([x - back, y, wide + back, high], sizes.pic);
@@ -1299,13 +1299,11 @@ impl Ui {
         }
         let left = list.area[0] + GAP;
         drawn.buttons = rows.into_iter().map(|([x, y, w, h], p)| (moved([left - dx + x, end + y, w, h]), p)).collect();
-        self.draw_box(gpu, cache, sets, batch, rect(list.area));
+        // (one frame is enough: only the golden line)
+        let [x, y, w, h] = rect(list.area);
+        self.draw_green_box(gpu, cache, sets, batch, [x + 5.0, y + 3.0, w - 10.0, h - 9.0]);
         // (the one of the overview looks like the boxes it belongs to)
         let font = if self.glance.in_slots() { crate::text::TITLE } else { HEAD };
-        if self.glance.in_slots() {
-            let [x, y, w, h] = rect(list.area);
-            self.draw_even_ground(gpu, cache, sets, batch, [x + 15.0, y + 12.0, w - 32.0, h - 26.0], 0);
-        }
         let head = self.shortened(&tr!("counters-choose"), font, list.head[2] as f32);
         self.text.draw(device, queue, &mut cache.atlas, batch, &head, font, rect(list.head), Align::Center, true, false);
         for (&cell, count) in list.cells.iter().zip(&all) {

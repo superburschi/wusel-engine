@@ -58,8 +58,7 @@ replay-again = Rejouer
 ## In game
 
 chat-say = Dire : { $line }
-cheats-on = Codes de triche activés !
-cheats-off = Codes de triche désactivés !
+cheats-on = Codes de triche activés
 cheats-sign = Triche
 cheats-win = Gagner
 cheats-lose = Abandonner

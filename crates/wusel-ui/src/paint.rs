@@ -1247,9 +1247,13 @@ impl<'a> Painter<'a> {
             let at = place((x, if c.filled { (high + low(n)) / 2.0 } else { high }));
             ends.push((at.1, at, s));
         }
+        // (where the longest curve ends, also when there is time left at the right of it)
+        let right = ends.iter().map(|e| e.1.0).fold(area.x, f32::max);
         ends.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let apart = (f.step / f.columns as f32).min(area.h / ends.len().saturating_sub(1).max(1) as f32);
-        let mut least = f32::NEG_INFINITY;
+        // (the words of the marks stand right above the field: no disc on them)
+        let top = if c.marks.is_empty() { area.y } else { area.y + (d / 2.0).min(area.h / 2.0) };
+        let apart = (f.step / f.columns as f32).min((area.bottom() - top) / ends.len().saturating_sub(1).max(1) as f32);
+        let mut least = top;
         for e in &mut ends {
             e.0 = e.0.max(least);
             least = e.0 + apart;
@@ -1258,7 +1262,7 @@ impl<'a> Painter<'a> {
         for (i, (y, end, c)) in ends.iter().enumerate().rev() {
             let y = y.min(most);
             most = y - apart;
-            let x = area.right() + d * parts::CHART_GAP + (i % f.columns) as f32 * f.step;
+            let x = right + d * parts::CHART_GAP + (i % f.columns) as f32 * f.step;
             if !free_of(&Rect::new(x, y - d / 2.0, d + f.names, d)) {
                 continue;
             }
@@ -1579,12 +1583,23 @@ impl<'a> Painter<'a> {
                 if *tabs && n == 0 && w > 1.8 * m.hint {
                     continue;
                 }
-                let k = (m.hint / w).min(1.0);
+                // (on a tab it has what its name leaves)
+                let mut beside = |from: usize, to: usize, name: &str| {
+                    let wide = it.parts.get(to).zip(it.parts.get(from)).map_or(f32::INFINITY, |(b, a)| b - a);
+                    (wide - self.fonts.width(name, false, &m.styles[Role::Label as usize])) / 2.0 - m.px(8.0)
+                };
+                let last = names.len().saturating_sub(1);
+                let room = match (n, it.edge) {
+                    (_, false) => m.hint,
+                    (0, _) => beside(0, 1, names.first().map_or("", |n| n)),
+                    _ => beside(last, last + 1, names.last().map_or("", |n| n)),
+                };
+                let k = (m.hint.min(room.max(0.5 * m.hint)) / w).min(1.0);
                 let x = match (n, it.edge) {
                     // (both behind the tabs, one after the other)
                     (_, false) => body.right() + m.px(10.0) + pictures.len() as f32 * crate::tree::hint_room(m),
-                    (0, _) => body.x + m.px(8.0),
-                    _ => body.right() - m.px(8.0) - w * k,
+                    (0, _) => body.x + m.px(8.0).min((room - w * k).max(0.0) + m.px(4.0)),
+                    _ => body.right() - m.px(8.0).min((room - w * k).max(0.0) + m.px(4.0)) - w * k,
                 };
                 pictures.push((pic, x, w * k, h * k));
             }

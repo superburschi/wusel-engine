@@ -202,7 +202,7 @@ fn nothing_is_cut_with_a_hundred_players() {
 fn the_numbers_of_a_moment_are_whole() {
     let look = |d: &mut Desk| {
         d.show("result");
-        for (name, what) in [("view", What::Choose(1)), ("moment", What::Point { at: (0.1, 0.5), grip: Grip::Over })] {
+        for (name, what) in [("view", What::Choose(1)), ("moment", What::Point { at: (0.075, 0.5), grip: Grip::Over })] {
             let page = d.ui.page();
             d.menu.event(&mut d.ui, &Event { seat: 0, page, id: id(name), index: 0, what });
             d.wait(0.5);

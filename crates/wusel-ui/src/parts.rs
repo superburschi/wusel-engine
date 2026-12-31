@@ -137,7 +137,8 @@ pub fn chart(c: &Chart, at: Rect, m: &Measures, fonts: &mut Fonts) -> Field {
     let disc = m.px(disc_size(digits)).max((number.size * number.line).ceil());
     let up = c.up.iter().map(|(_, t)| fonts.width(t, false, s)).fold(0.0, f32::max).ceil();
     // (the words of the marks stand above the field)
-    let words = if c.marks.is_empty() { 0.0 } else { line };
+    // (where people choose a moment its word has room from the beginning: nothing moves when they do)
+    let words = if c.marks.is_empty() && !c.reads { 0.0 } else { line };
     let top = at.y + words.max(line / 2.0).max(disc / 2.0);
     // the names of the times stand below that of the lowest line
     let high = at.bottom() - line - (line / 2.0).ceil() - 1.0 - top;

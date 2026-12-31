@@ -175,6 +175,9 @@ pub enum Sign {
     Trial,
     /// Something to watch: a strip of film.
     Film,
+    /// A window becomes larger, or smaller: two arrows away from each other, or to each other.
+    Larger,
+    Smaller,
     /// How numbers went: two curves over their axes.
     Curves,
     /// Somebody is ready, or not yet: a green field with a tick, a red one with a cross.
@@ -202,7 +205,7 @@ impl Sign {
 }
 
 /// With their names in a skin (`sign.check`).
-pub const SIGNS: [(Sign, &str); 67] = [
+pub const SIGNS: [(Sign, &str); 69] = [
     (Sign::Ready, "ready"),
     (Sign::Unready, "unready"),
     (Sign::Curves, "curves"),
@@ -270,6 +273,8 @@ pub const SIGNS: [(Sign, &str); 67] = [
     (Sign::Eye, "eye"),
     (Sign::Copy, "copy"),
     (Sign::Paste, "paste"),
+    (Sign::Larger, "larger"),
+    (Sign::Smaller, "smaller"),
 ];
 
 #[derive(Clone, Debug, PartialEq)]
