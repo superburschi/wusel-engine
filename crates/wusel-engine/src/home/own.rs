@@ -229,12 +229,24 @@ fn put_right(game: GameId, copy: &Path, from: &[PathBuf], watch: &Watch) -> Resu
     Ok((wrong, came.len()))
 }
 
+/// What this copy has of a file that is not right in it is lent to nobody.
+fn without_wrong(lent: &mut [lends::Files], copy: &Path, wrong: &[String]) {
+    for l in lent {
+        let from = l.from.clone();
+        let bad = |n: &PathBuf| from.join(n).strip_prefix(copy).is_ok_and(|p| wrong.iter().any(|w| Path::new(w) == p));
+        l.names.retain(|n| !bad(n));
+    }
+}
+
 /// A new copy in place of one that is damaged, if a game is here that nobody has changed. False if there is none.
-fn make_anew(game: GameId, copy: &Path, watch: &Watch) -> Result<bool> {
+fn make_anew(game: GameId, copy: &Path, wrong: &[String], watch: &Watch) -> Result<bool> {
     let whole = |f: &PathBuf| genuine::look_at(game, f).is_none_or(|o| o.changed.is_empty() && o.missing.is_empty());
     let Some(from) = originals(game).into_iter().find(whole) else { return Ok(false) };
     let Some(place) = copy.parent() else { return Ok(false) };
-    let plan = edition::game_plan(game, &from, &lends::files_for(game, &from));
+    // (whatever else the damaged one has stays: languages of another edition, films, maps)
+    let mut lent = lends::files_for(game, &from);
+    without_wrong(&mut lent, copy, wrong);
+    let plan = edition::game_plan(game, &from, &lent);
     if carry::room(copy).is_some_and(|room| room < plan.bytes() + SPARE) {
         log::warn!("no room for another copy of {}", from.display());
         return Ok(false);
@@ -305,7 +317,7 @@ fn tend(at: &AtomicUsize, watch: &Watch, tell: &Sender<News>) -> Result<()> {
             let (wrong, came) = put_right(*game, copy, &from, watch)?;
             other |= came > 0;
             if !wrong.is_empty() {
-                if make_anew(*game, copy, watch)? { other = true } else { broken.push((*game, copy.clone(), wrong)) }
+                if make_anew(*game, copy, &wrong, watch)? { other = true } else { broken.push((*game, copy.clone(), wrong)) }
             }
             Ok(())
         };
@@ -488,6 +500,13 @@ fn copy_all(tags: &[String], at: &AtomicUsize, watch: &Watch, tell: &Sender<News
     let _only = our_turn(watch)?;
     for (n, tag) in tags.iter().enumerate() {
         at.store(n, Ordering::Relaxed);
+        // (another program has just made it)
+        let place = if tag == HD { our_copy(GameId::S4).map(|c| hd_of(&c)) } else { Some(home::copies().join(title(tag))) };
+        if let Some(place) = place.filter(|p| is_ours(p) && gather::game_of(tag).is_none_or(|g| g.is_in(p))) {
+            files::add_folders([place.clone()]);
+            _ = tell.send(News::Copied(tag.clone(), place));
+            continue;
+        }
         // (gone meanwhile: there is nothing to copy)
         let Some(plan) = plan(tag) else { continue };
         let place = new_place(tag)?;
@@ -839,6 +858,15 @@ mod tests {
         assert!(is_right(GameId::S1, "LOCA/spae.pa", &known, Some(&copied)));
         assert!(!is_right(GameId::S1, "loca/SPAE.PA", &copied, Some(&copied)));
         assert!(is_right(GameId::S1, "snd/01.SND", &copied, Some(&copied)) && !is_right(GameId::S1, "snd/01.SND", &known, Some(&copied)));
+    }
+
+    #[test]
+    fn nothing_damaged_is_lent() {
+        let copy = Path::new("/copies/IV");
+        let files = |from: &str, names: &[&str]| lends::Files { from: from.into(), names: names.iter().map(PathBuf::from).collect(), to: "Snd".into() };
+        let mut all = [files("/copies/IV/Snd", &["1.snd", "2.snd"]), files("/games/IV/Snd", &["1.snd"])];
+        without_wrong(&mut all, copy, &["Snd/1.snd".into()]);
+        assert_eq!(all, [files("/copies/IV/Snd", &["2.snd"]), files("/games/IV/Snd", &["1.snd"])]);
     }
 
     #[test]
