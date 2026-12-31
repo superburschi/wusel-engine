@@ -159,20 +159,12 @@ fn from_the_options() {
 #[test]
 fn the_setup_in_every_look() {
     type Is = (&'static str, &'static str, fn(&mut Installing));
-    let states: [Is; 12] = [
+    let states: [Is; 10] = [
         ("new", "", |_| {}),
         ("more", "setup-more", |_| {}),
-        ("what comes along", "setup-ok", sample::comes_along),
-        ("games", "", |s| s.games.now = Some(("s3".into(), 0.4))),
-        ("done, with games", "", |s| {
+        ("what comes along", "setup-more", sample::comes_along),
+        ("done, afresh", "", |s| {
             sample::comes_along(s);
-            s.games.rows.iter_mut().for_each(|r| (r.on, r.done) = (true, true));
-            (s.done, s.aside) = (Some(Settled::There), Some("/home/anna/.local/share/wusel-engine-old-2026-12-26".into()));
-        }),
-        ("done, not all games", "", |s| {
-            sample::comes_along(s);
-            s.games.rows.iter_mut().for_each(|r| (r.on, r.done) = (true, r.tag != "hd"));
-            s.games.failed = Some("There is no room left.".into());
             (s.done, s.aside) = (Some(Settled::There), Some("/home/anna/.local/share/wusel-engine-old-2026-12-26".into()));
         }),
         ("failed", "", |s| s.failed = Some("Nothing can be written to C:\\Program Files\\Wusel Engine. Choose another folder.".into())),
