@@ -41,7 +41,9 @@ pub(crate) fn take(session: &Session, me: u8, line: &str) -> Option<Result<(), S
         return None;
     }
     let typed = Typed::read(line)?;
-    Some(match why_not(session, me, &typed) {
+    let why_not = why_not(session, me, &typed);
+    log::info!("typed: {typed:?}{}", if why_not.is_some() { ", not possible now" } else { "" });
+    Some(match why_not {
         Some(why) => Err(why),
         None => {
             DESK.with_borrow_mut(|d| d.waits.push((me, typed)));
@@ -63,6 +65,10 @@ fn why_not(session: &Session, me: u8, typed: &Typed) -> Option<String> {
         Typed::Lose if m.falling(me).is_empty() => Some(tr!("typed-too-late")),
         Typed::Delete if m.vanishing(me).is_empty() => Some(tr!("typed-too-late")),
         Typed::Cheats if m.cheats().allowed() => Some(tr!("typed-cheats-on")),
+        t if (*t == Typed::Cheats || t.needs_cheats()) && !session.is_ranked() && m.cheats_pause(me).is_some() => {
+            let left = m.cheats_pause(me).unwrap_or(0);
+            Some(tr!("typed-ask-later", time = format!("{}:{:02}", left / 60, left % 60).as_str()))
+        }
         Typed::Cheats if session.is_ranked() || !m.may_ask_for_cheats(me) => Some(tr!("typed-no-cheats")),
         t if t.needs_cheats() && m.may_ask_for_cheats(me) && !session.is_ranked() => Some(tr!("typed-ask-first")),
         t if t.needs_cheats() && !m.cheats().allowed() => Some(tr!("typed-no-cheats")),

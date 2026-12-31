@@ -80,14 +80,17 @@ pub(crate) fn look(r: &mut Running) {
         say(session, &silent, false);
     }
     if told {
+        log::info!("cheats: {}", if agreed { "everybody agrees" } else { "not everybody agrees" });
         crate::typing::say(if agreed { tr!("vote-agreed") } else { tr!("vote-refused") });
     }
     if let Some(vote) = vote.filter(|_| opens) {
+        log::info!("cheats: player {} asks, tick {}", asked.as_ref().map_or(0, |a| a.by), over::session(r).map_or(0, |s| s.running().tick()));
         over::ask(r, Goal::Vote(vote));
     }
 }
 
 fn say(session: &mut Session, players: &[u8], yes: bool) {
+    log::info!("cheats: players {players:?} say {}", if yes { "yes" } else { "no" });
     for p in players {
         session.command(*p, Order::Cheat(Trick::Agree(yes)));
     }

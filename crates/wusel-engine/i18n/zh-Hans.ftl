@@ -66,6 +66,7 @@ typed-only-host = 游戏速度由房主决定。
 typed-no-computer = 没有这个电脑玩家。
 typed-cheats-on = 这里已经允许作弊。
 typed-ask-first = 这需要作弊。输入 /cheats 询问所有人是否同意。
+typed-ask-later = 并非所有人都同意。{ $time } 分钟后可以再次询问。
 vote-agreed = 所有人都同意了：允许作弊。
 vote-refused = 并非所有人都同意：不允许作弊。
 typed-no-chat = 这里没有自由聊天，只能输入命令。/help 查看全部。

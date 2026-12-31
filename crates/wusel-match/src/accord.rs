@@ -12,6 +12,8 @@ use wusel_players::Players;
 
 /// So many seconds everybody has to answer; no answer is a no.
 pub const SECONDS: u32 = 30;
+/// Whoever was refused can ask again after so many seconds: the question lies over everybody's match.
+pub const PAUSE: u32 = 5 * 60;
 
 /// Somebody has asked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +31,8 @@ pub struct Accord {
     yes: Players,
     /// Everybody has: that is why the match allows cheats.
     holds: bool,
+    /// Who was refused, and the first tick on which they can ask again.
+    refused: Vec<(u8, u32)>,
 }
 
 /// How it stands, for the screens.
@@ -44,6 +48,13 @@ impl Accord {
     pub(crate) fn is_empty(&self) -> bool {
         *self == Accord::default()
     }
+
+    /// The question is over, and `by` can ask again from the tick `again` on.
+    fn refuse(&mut self, again: u32) {
+        let by = self.vote.take().map(|v| v.by);
+        self.refused.extend(by.map(|by| (by, again)));
+        self.yes = Players::default();
+    }
 }
 
 impl Match {
@@ -54,7 +65,14 @@ impl Match {
 
     /// `player` can ask the others now.
     pub fn may_ask_for_cheats(&self, player: u8) -> bool {
-        !self.cheats.allowed() && self.accord.vote.is_none() && self.voters().contains(&player)
+        !self.cheats.allowed() && self.accord.vote.is_none() && self.voters().contains(&player) && self.cheats_pause(player).is_none()
+    }
+
+    /// `player` was refused and can ask again only after so many seconds.
+    pub fn cheats_pause(&self, player: u8) -> Option<u32> {
+        let again = self.accord.refused.iter().find(|r| r.0 == player)?.1;
+        let left = again.saturating_sub(self.tick());
+        (left > 0 && !self.cheats.allowed()).then(|| left.div_ceil(self.beat().per_second()))
     }
 
     /// Somebody has asked, and not everybody has answered.
@@ -72,17 +90,21 @@ impl Match {
 
     /// After every tick, before the cheats themselves.
     pub(crate) fn take_votes(&mut self, orders: &[(u8, Order)]) {
+        let now = self.tick();
+        let again = now + PAUSE * self.beat().per_second();
+        self.accord.refused.retain(|r| r.1 > now);
         for (player, order) in orders {
             match order {
                 // (whoever has a settlement from now on has not been asked)
                 Order::Computer { player: p, computer: None } if *player == 0 => _ = self.accord.yes.remove(*p),
                 Order::Cheat(Trick::Ask) if self.may_ask_for_cheats(*player) => {
                     let until = self.tick() + SECONDS * self.beat().per_second();
-                    self.accord = Accord { vote: Some(Vote { by: *player, until }), ..Accord::default() };
+                    let refused = std::mem::take(&mut self.accord.refused);
+                    self.accord = Accord { vote: Some(Vote { by: *player, until }), refused, ..Accord::default() };
                     self.accord.yes.insert(*player);
                 }
                 Order::Cheat(Trick::Agree(true)) if self.accord.vote.is_some() && self.voters().contains(player) => _ = self.accord.yes.insert(*player),
-                Order::Cheat(Trick::Agree(false)) if self.accord.vote.is_some() && self.voters().contains(player) => self.accord = Accord::default(),
+                Order::Cheat(Trick::Agree(false)) if self.accord.vote.is_some() && self.voters().contains(player) => self.accord.refuse(again),
                 _ => {}
             }
         }
@@ -95,7 +117,7 @@ impl Match {
                 (self.accord.vote, self.accord.holds) = (None, true);
                 self.agree_on_cheats(true);
             }
-            Some(v) if self.tick() >= v.until => self.accord = Accord::default(),
+            Some(v) if now >= v.until => self.accord.refuse(again),
             None if self.accord.holds && !all => {
                 self.accord = Accord::default();
                 self.agree_on_cheats(false);

@@ -220,12 +220,25 @@ fn everybody_has_to_agree() {
     assert!(!m.may_ask_for_cheats(2) && !m.cheats().allowed());
     m.step(&[order(2, no)]);
     assert!(m.asked_for_cheats().is_none() && !m.cheats().allowed());
+    // whoever was refused has to wait, also in a savegame; the others can ask
+    let second = m.beat().per_second();
+    assert_eq!([1, 2].map(|p| (m.may_ask_for_cheats(p), m.cheats_pause(p))), [(false, Some(wusel_match::accord::PAUSE)), (true, None)]);
+    let refused = m.tick();
+    m.step(&[order(1, Trick::Ask)]);
+    assert!(m.asked_for_cheats().is_none());
+    let mut m = Match::from_bytes(&m.to_bytes(), &Rulebook::default()).unwrap();
+    assert!(!m.may_ask_for_cheats(1));
     m.step(&[order(2, Trick::Ask)]);
-    let ticks = wusel_match::accord::SECONDS * m.beat().per_second();
+    let ticks = wusel_match::accord::SECONDS * second;
     (0..ticks).for_each(|_| m.step(&[]));
     assert!(m.asked_for_cheats().is_none() && !m.cheats().allowed());
     m.step(&[order(1, yes.clone())]);
     assert!(!m.cheats().allowed(), "too late");
+    assert!(!m.may_ask_for_cheats(2), "no answer is a no");
+    while !m.may_ask_for_cheats(1) {
+        m.step(&[]);
+    }
+    assert_eq!(m.tick() - refused, wusel_match::accord::PAUSE * second);
     // somebody who is asked while it is saved can still answer
     m.step(&[order(1, Trick::Ask)]);
     let mut b = Match::from_bytes(&m.to_bytes(), &Rulebook::default()).unwrap();
