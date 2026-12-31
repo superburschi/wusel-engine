@@ -111,6 +111,9 @@ pub struct Settings {
     /// that Settlers IV opens it at once in place of its small one.
     pub statistics_spot: Option<(f32, f32)>,
     pub statistics_large: bool,
+    /// While a match goes on it is small, and where it is then.
+    pub statistics_small: bool,
+    pub statistics_small_spot: Option<(f32, f32)>,
     /// What the small map of Settlers IV shows, as the player left it (the bits of its buttons).
     pub map_marks: Option<u8>,
     /// How much is to be seen of the bar with messages and chat of Settlers IV, as the player left
@@ -191,6 +194,8 @@ impl Default for Settings {
             last_tribe: None,
             statistics_spot: None,
             statistics_large: false,
+            statistics_small: false,
+            statistics_small_spot: None,
             map_marks: None,
             message_bar: 0,
             panel_below: String::new(),
@@ -401,10 +406,12 @@ impl Settings {
                 "keep_pointer" => s.keep_pointer = flag.unwrap_or(s.keep_pointer),
                 "colour_filter" => s.colour_filter = FILTERS.iter().position(|w| *w == v).unwrap_or(0) as u8,
                 "last_tribe" => s.last_tribe = (!v.is_empty()).then(|| v.into()),
-                "statistics_spot" => {
+                "statistics_spot" | "statistics_small_spot" => {
                     let part = |t: &str| t.trim().parse::<f32>().ok().filter(|p| (0.0..=1.0).contains(p));
-                    s.statistics_spot = v.split_once(' ').and_then(|(x, y)| part(x).zip(part(y)));
+                    let spot = v.split_once(' ').and_then(|(x, y)| part(x).zip(part(y)));
+                    *(if k == "statistics_spot" { &mut s.statistics_spot } else { &mut s.statistics_small_spot }) = spot;
                 }
+                "statistics_small" => s.statistics_small = v == "1",
                 "statistics_large" => s.statistics_large = v == "1",
                 "map_marks" => s.map_marks = v.parse().ok().filter(|m| *m < 16),
                 "message_bar" => s.message_bar = BAR.iter().position(|w| *w == v).unwrap_or(0) as u8,
@@ -525,8 +532,13 @@ impl Settings {
         if let Some(v) = &self.last_tribe {
             kv("last_tribe", v.clone());
         }
-        if let Some((x, y)) = self.statistics_spot {
-            kv("statistics_spot", format!("{x:.4} {y:.4}"));
+        for (key, spot) in [("statistics_spot", self.statistics_spot), ("statistics_small_spot", self.statistics_small_spot)] {
+            if let Some((x, y)) = spot {
+                kv(key, format!("{x:.4} {y:.4}"));
+            }
+        }
+        if self.statistics_small {
+            kv("statistics_small", "1".into());
         }
         if self.statistics_large {
             kv("statistics_large", "1".into());
@@ -985,6 +997,8 @@ crash_reports = 0
             last_tribe: Some("s4-1".into()),
             statistics_spot: Some((0.25, 1.0)),
             statistics_large: true,
+            statistics_small: true,
+            statistics_small_spot: Some((1.0, 0.5)),
             map_marks: Some(2),
             message_bar: 2,
             panel_below: "21,view,-numbers".into(),

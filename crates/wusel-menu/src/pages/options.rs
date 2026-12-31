@@ -77,6 +77,9 @@ fn is_waiting(o: &Opt) -> bool {
     o.games == [GameId::S4] && wusel_options::WAITING.contains(&&*o.key)
 }
 
+/// What the match in Settlers IV looks like: as in the original, or ours.
+const LOOKS: &str = "overview";
+
 impl Menu {
     // ---- one option ----
 
@@ -255,6 +258,11 @@ impl Menu {
                 Some(two) => Value::Few { names: two.iter().map(|w| w.as_str().into()).collect(), at: usize::from(value != 0) },
                 None => Value::Switch(value != 0),
             },
+            OptKind::Choice(_) if o.key == LOOKS => {
+                let all = o.values(game);
+                let name = |v: i32| if v == 0 { self.on_trial(&self.value_name(o, v)) } else { self.value_name(o, v) };
+                Value::Few { at: all.iter().position(|v| *v == value).unwrap_or(0), names: all.into_iter().map(|v| name(v).into()).collect() }
+            }
             OptKind::Choice(_) => {
                 let all = o.values(game);
                 Value::Choice { at: all.iter().position(|v| *v == value).unwrap_or(0), names: all.into_iter().map(|v| self.value_name(o, v).into()).collect() }
@@ -268,9 +276,16 @@ impl Menu {
         Entry {
             changed: o.presets.is_some_and(|p| o.in_game(p[base.min(2)], game) != value),
             off: o.off.is_some() || fixed,
+            shut: u16::from(self.is_shut(o, 0) && value != 0),
             mark: (is_trial(o) || is_waiting(o)).then(|| (Sign::Trial, self.t("experimental").into())),
             ..Entry::new(self.id(&format!("opt:{}", o.key)), &self.option_name(o), &self.option_help(o, value), control)
         }
+    }
+
+    /// The game's own look for the match ([`LOOKS`]) is still being tried out: it is there for whoever wants to see such
+    /// things, and for whoever has it already.
+    fn is_shut(&self, o: &Opt, value: i32) -> bool {
+        o.key == LOOKS && value == 0 && !self.experiments() && self.option_value(o) != 0
     }
 
     /// The source with what this option needs, if it is not here.
@@ -356,6 +371,9 @@ impl Menu {
     pub(crate) fn turn_option(&mut self, ui: &mut Ui, key: &str, what: &What) {
         let value = self.world.options.iter().find(|o| o.key == key).and_then(|o| self.new_value(o, what));
         if let Some(v) = value {
+            if self.world.options.iter().any(|o| o.key == key && self.is_shut(o, v)) {
+                return self.ask_experiments(ui, Id::NONE);
+            }
             self.set_option(ui, key, v);
         }
     }
@@ -659,8 +677,11 @@ impl Menu {
     /// Its lines: whose it is, and for ours what it looks like.
     fn menu_lines(&self, o: &Opt) -> Vec<Entry> {
         let (value, at) = (self.option_value(o), self.menu_way(o));
-        let names = self.menu_ways(o).iter().map(|n| n.as_str().into()).collect();
-        let whose = Entry { value: Value::Choice { names, at }, ..self.option_entry(o, value) };
+        let names: Vec<Rc<str>> = self.menu_ways(o).iter().map(|n| n.as_str().into()).collect();
+        let old = names.len() - 1;
+        let shut = if self.is_old_menu(old) && at != old && !self.experiments() { 1 << old } else { 0 };
+        let what = if names.len() == 2 { Value::Few { names, at } } else { Value::Choice { names, at } };
+        let whose = Entry { value: what, shut, ..self.option_entry(o, value) };
         let looks: Vec<Rc<str>> = if let OptKind::Choice(all) = &o.kind { all.iter().skip(1).map(|c| self.text(&c.text).into()).collect() } else { Vec::new() };
         let look = (value > 0 && !self.is_page_of_four() && looks.len() > 1 && self.shows_looks(value)).then(|| {
             let what = Value::Choice { names: looks, at: value as usize - 1 };
@@ -671,13 +692,21 @@ impl Menu {
 
     /// All that can be chosen in a line.
     fn names_in(&self, e: &Entry) -> Vec<String> {
-        if let Value::Choice { names, .. } = &e.value { names.iter().map(|n| n.to_string()).collect() } else { Vec::new() }
+        if let Value::Choice { names, .. } | Value::Few { names, .. } = &e.value { names.iter().map(|n| n.to_string()).collect() } else { Vec::new() }
+    }
+
+    /// The menu that the game had.
+    fn is_old_menu(&self, way: usize) -> bool {
+        way == if self.is_page_of_four() { 1 } else { 2 }
     }
 
     fn choose_menu(&mut self, ui: &mut Ui, way: usize) {
         let Some(o) = self.world.options.iter().find(|o| o.key == "menu") else { return };
         if o.off.is_some() || way == self.menu_way(o) {
             return;
+        }
+        if self.is_old_menu(way) && !self.experiments() {
+            return self.ask_experiments(ui, Id::NONE);
         }
         // (what somebody has chosen for the other games stays as it is)
         let four = self.is_page_of_four();
@@ -1044,6 +1073,7 @@ impl Menu {
             if !self.world.presets.is_empty() {
                 more.push(self.small("presets", "presets", None));
             }
+            more.extend(self.to_minds());
             return p.with("more", self.small_items("options-more", more));
         }
         let (entries, none) = match open {
@@ -1067,6 +1097,7 @@ impl Menu {
         if !self.world.presets.is_empty() {
             more.push(self.small("presets", "presets", None));
         }
+        more.extend(self.to_minds());
         p.with("more", self.small_items("options-more", more))
     }
 

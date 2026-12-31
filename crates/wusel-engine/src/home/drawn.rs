@@ -23,8 +23,8 @@ use wusel_ui::{
 
 pub type Ready = Vec<(Pic, Picture)>;
 
-/// So many files are kept: three looks or sizes.
-const KEPT: usize = 9;
+/// So many files are kept: the four menus in a few looks and sizes.
+const KEPT: usize = 24;
 /// The first bytes of a file: another number when its form changes.
 const FORM: &[u8; 8] = b"WPICS\0\0\x02";
 /// No picture is wider or higher. (A damaged file shall not ask for all the memory.)

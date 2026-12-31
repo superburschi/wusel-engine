@@ -325,6 +325,8 @@ pub fn shade() -> Image {
             Some(b) => AT[n].1 + (b.1 - AT[n].1) * (x - AT[n].0) / (b.0 - AT[n].0),
             None => AT[n].1,
         };
+        // (the card mixes light, not what the eye sees of it: a tenth of the light still looks like a third)
+        let covered = 1.0 - (1.0 - covered).powf(2.2);
         [5, 6, 4, (covered * 255.0) as u8]
     });
     let line: Vec<u8> = line.collect();

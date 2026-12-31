@@ -75,7 +75,6 @@ pub(super) fn quilt(from: &[Stone], wide: usize, high: usize, other: u32) -> Sto
             let (w, h) = (PIECE.min(wide - left), PIECE.min(high - top));
             // (what lies there already: at the left and above)
             let (beside, above) = (left > 0, top > 0);
-            let taken = |x: usize, y: usize| beside && x < SHARED || above && y < SHARED;
             let mut best: Option<(u32, usize, usize, usize)> = None;
             for _ in 0..TRIES {
                 let n = throw(from.len());
@@ -84,9 +83,14 @@ pub(super) fn quilt(from: &[Stone], wide: usize, high: usize, other: u32) -> Sto
                 // (only if there is no other)
                 let mut cost = if again { u32::MAX / 2 } else { 0 };
                 for y in 0..h {
-                    for x in (0..w).filter(|x| taken(*x, y)) {
-                        cost = cost.saturating_add(far(out.at(left + x, top + y), from[n].at(x0 + x, y0 + y)) / 16);
+                    // (what cannot be the best any more is not looked at to its end)
+                    if best.is_some_and(|b| cost >= b.0) {
+                        break;
                     }
+                    let across = if above && y < SHARED { w } else if beside { w.min(SHARED) } else { break };
+                    let there = &out.rows[(top + y) * wide + left..][..across];
+                    let new = &from[n].rows[(y0 + y) * from[n].wide + x0..][..across];
+                    cost = cost.saturating_add(there.iter().zip(new).map(|(a, b)| far(*a, *b) / 16).sum());
                 }
                 if best.is_none_or(|b| cost < b.0) {
                     best = Some((cost, n, x0, y0));

@@ -28,6 +28,9 @@ use wusel_menu::world::{Chains, Ended, Outcome, Window};
 use wusel_ui::geom::Rect;
 
 /// The least width that is left beside a panel, in pixels.
+/// Two presses are one after the other within this time and this near to each other (in pixels).
+const TWICE: Duration = Duration::from_millis(450);
+const NEAR: f32 = 12.0;
 const LEAST: u32 = 560;
 
 /// Seconds between two looks at what somebody has open now, and at what has come from elsewhere.
@@ -163,6 +166,8 @@ struct Aside {
     standing: Option<(Option<Box<Stand>>, Instant)>,
     /// They move it: where in the window it was taken.
     moved: Option<(f32, f32)>,
+    /// When and where somebody pressed that line last: twice, and the window goes back to its usual place.
+    pressed: Option<(Instant, (f32, f32))>,
     /// What it tells of, and the panel it stands beside, in pixels of their part.
     house: String,
     panel: Rect,
@@ -229,6 +234,7 @@ impl Aside {
             part,
             standing,
             moved: None,
+            pressed: None,
             house,
             panel,
             seen: now.house,
@@ -323,9 +329,9 @@ impl Aside {
             let mut goes = false;
             for a in acts {
                 match a {
-                    Act::Window(spot) => {
-                        crate::settings::update(|s| s.statistics_spot = spot);
-                        home.menu.world.window.spot = spot;
+                    Act::WindowSmall(on) => {
+                        crate::settings::update(|s| s.statistics_small = on);
+                        home.menu.world.window.small = on;
                         home.menu.refresh(&mut home.ui);
                         self.stirred = true;
                     }
@@ -382,12 +388,21 @@ impl Aside {
         let Some((window, handle)) = home.menu.statistics_window(&home.ui) else { return false };
         match down {
             Some(true) if handle.contains(at.0, at.1) && !home.ui.places().iter().any(|p| p.1.contains(at.0, at.1)) => {
-                self.moved = Some((at.0 - window.x, at.1 - window.y));
+                let twice = self.pressed.take().is_some_and(|(when, p)| when.elapsed() < TWICE && (at.0 - p.0).hypot(at.1 - p.1) < NEAR);
+                if twice {
+                    home.menu.put_statistics_back(&mut home.ui);
+                    let w = home.menu.world.window;
+                    crate::settings::update(|s| (s.statistics_spot, s.statistics_small_spot) = (w.spot, w.small_spot));
+                    (self.stirred, self.stale) = (true, true);
+                } else {
+                    self.pressed = Some((Instant::now(), at));
+                    self.moved = Some((at.0 - window.x, at.1 - window.y));
+                }
                 true
             }
             Some(false) if self.moved.take().is_some() => {
-                let spot = home.menu.world.window.spot;
-                crate::settings::update(|s| s.statistics_spot = spot);
+                let w = home.menu.world.window;
+                crate::settings::update(|s| (s.statistics_spot, s.statistics_small_spot) = (w.spot, w.small_spot));
                 true
             }
             None if self.moved.is_some() => {
@@ -717,10 +732,11 @@ impl Asides {
     }
 }
 
-/// Where the player has left the window with the statistics. Only Settlers IV has a small one of its own.
+/// Where the player has left the window with the statistics. Only Settlers IV has a small one of its own, which
+/// the modern interface does not open.
 fn window_now(game: Option<GameId>) -> Window {
     let s = crate::settings::get();
-    Window { spot: s.statistics_spot, always: (game == Some(GameId::S4)).then_some(s.statistics_large) }
+    Window { spot: s.statistics_spot, small: s.statistics_small, small_spot: s.statistics_small_spot, always: (game == Some(GameId::S4) && crate::options::value("overview") == 0).then_some(s.statistics_large) }
 }
 
 /// Somebody wants to see how the match stands; when it has ended for the people here, how it went.

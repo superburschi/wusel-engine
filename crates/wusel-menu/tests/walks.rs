@@ -2274,14 +2274,14 @@ fn settlers_iv_has_two_menus() {
         let page = d.menu.shown();
         let Some(Body::Options(all)) = page.part("main") else { panic!("no options") };
         assert!(!all.iter().any(|e| [id("menu-look"), id("opt:menus_drawn")].contains(&e.id)), "one line says it");
-        let Some(Value::Choice { names, at }) = all.iter().find(|e| e.id == id("opt:menu")).map(|e| &e.value) else { panic!("no choice") };
+        let Some(Value::Few { names, at }) = all.iter().find(|e| e.id == id("opt:menu")).map(|e| &e.value) else { panic!("no choice") };
         (names.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(" "), *at)
     };
     for ours in [true, false] {
         let mut d = desk(world(ours));
         d.show("options");
         d.say("search", What::Text("opt-menu".into()));
-        assert_eq!(line(&d), ("Modern Original".into(), usize::from(!ours)));
+        assert_eq!(line(&d), ("Modern Original (Experimental)".into(), usize::from(!ours)));
         d.say("opt:menu", What::Choose(usize::from(ours)));
         assert_eq!(line(&d).1, usize::from(ours));
         let set = |key: &str| d.asked(|o| matches!(o, Out::Set { key: k, .. } if k == key));
@@ -2334,13 +2334,14 @@ fn the_main_menu_in_the_settings() {
     let line = |d: &Desk, name: &str| {
         let page = d.menu.shown();
         let Some(Body::Options(all)) = page.part("main") else { panic!("no options") };
-        all.iter().find(|e| e.id == id(name)).and_then(|e| if let Value::Choice { names, at } = &e.value { Some((names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), *at)) } else { None })
+        all.iter().find(|e| e.id == id(name)).and_then(|e| if let Value::Choice { names, at } | Value::Few { names, at } = &e.value { Some((names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), *at)) } else { None })
     };
     for (language, file) in [("en", words::ENGLISH), ("de", words::GERMAN)].into_iter().chain(words::OTHERS) {
         let mut d = desk(world(1, 1));
         d.menu.speak(&mut d.ui, words::of_file(file));
         d.show("options");
-        let first = ["new", "game", "old"].map(|m| words::find(file, &format!("page-manner-{m}-short"), &[]).unwrap());
+        let mut first = ["new", "game", "old"].map(|m| words::find(file, &format!("page-manner-{m}-short"), &[]).unwrap());
+        first[2] += &format!(" ({})", words::find(file, "page-experimental", &[]).unwrap());
         // (the old one is for whoever wants to see all options)
         assert_eq!(line(&d, "opt:menu"), Some((first[..2].to_vec(), 0)), "{language}");
         d.click("experts");
@@ -7756,17 +7757,48 @@ fn the_statistics_of_a_running_match_are_a_window() {
         assert!(["Statistics", "Player 4", "Settlers", "Strength"].iter().all(|t| d.reads(t)), "{name}: {:?}", d.texts());
         let (window, handle) = d.menu.statistics_window(&d.ui).expect("a window");
         assert!(window.x > 20.0 && window.y > 40.0 && window.contains(handle.x, handle.y), "{name}: {window:?} {handle:?}");
-        assert_eq!(d.at("window-back"), None, "nobody has moved it");
         d.menu.move_statistics(&mut d.ui, (-500.0, 5000.0));
         d.wait(0.3);
         let (moved, _) = d.menu.statistics_window(&d.ui).expect("a window");
         assert!(moved.x.abs() < 2.0 && (moved.bottom() - 1080.0).abs() < 2.0, "all of it stays to be seen: {moved:?}");
         assert_eq!(d.menu.world.window.spot, Some((0.0, 1.0)));
-        d.click("window-back");
-        assert_eq!(d.asked(|o| *o == Out::Window { spot: None }), 1);
         d.click("window-always");
         assert_eq!(d.asked(|o| *o == Out::WindowAlways(true)), 1);
-        d.click("close");
+        // the table tells of now, whatever somebody points at, until they press a moment
+        let point = |d: &mut Desk, x: f32, grip: Grip| {
+            d.say("moment", What::Point { at: (x, 0.5), grip });
+            d.wait(0.3);
+        };
+        let chosen = |d: &mut Desk| d.at("moment-now").is_some();
+        assert!(d.reads("Now") && !d.reads("44:00") && !d.reads("1:28:41"), "{name}: {:?}", d.texts());
+        point(&mut d, 0.37, Grip::Over);
+        assert!(d.reads("Now") && d.reads("44:00") && !chosen(&mut d), "{name}: {:?}", d.texts());
+        point(&mut d, 0.37, Grip::Down);
+        point(&mut d, 0.37, Grip::Cancel);
+        assert!(d.reads("44:00") && chosen(&mut d), "{name}: {:?}", d.texts());
+        d.click("moment-now");
+        assert!(d.reads("Now") && !d.reads("44:00") && !chosen(&mut d), "{name}: {:?}", d.texts());
+        // small it has the curves of one number, and a place of its own
+        d.click("window-size");
+        assert_eq!(d.asked(|o| *o == Out::WindowSmall(true)), 1);
+        d.menu.world.window.small = true;
+        d.menu.refresh(&mut d.ui);
+        d.wait(0.3);
+        let (small, _) = d.menu.statistics_window(&d.ui).expect("a window");
+        assert!(small.w < 0.5 * window.w && small.h < 0.5 * window.h && d.at("figure:land").is_none() && d.at("moment").is_some(), "{name}: {small:?}");
+        assert_eq!(d.ui.problems(), Vec::<String>::new(), "{name}");
+        d.menu.move_statistics(&mut d.ui, (-500.0, -500.0));
+        assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), Some((0.0, 0.0))));
+        // back to where it was, and the large one stays where somebody has put it
+        d.menu.put_statistics_back(&mut d.ui);
+        d.wait(0.3);
+        assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), None));
+        assert_eq!(d.menu.statistics_window(&d.ui).expect("a window").0, small, "{name}");
+        d.click("window-size");
+        assert_eq!(d.asked(|o| *o == Out::WindowSmall(false)), 1);
+        // (one way to close it is enough)
+        assert_eq!(d.at("close"), None);
+        d.click("back");
         assert_eq!(d.menu.page(), "start", "{name}");
     }
 }
@@ -7789,13 +7821,13 @@ fn the_statistics_can_be_read_and_lead_into_the_replay() {
         d.say("moment", What::Point { at: (x, 0.5), grip });
         d.wait(0.3);
     };
-    // half of 5321 seconds: the numbers of the nearest minute
-    point(&mut d, 0.5, Grip::Over);
-    assert!(d.reads("44:00") && !d.reads("Replay from 44:00") && !d.reads("At the end"), "{:?}", d.texts());
-    point(&mut d, 0.5, Grip::Cancel);
+    // (the chart shows two hours for these 5321 seconds: the numbers of the nearest minute)
+    point(&mut d, 0.37, Grip::Over);
+    assert!(d.reads("44:00") && !d.reads("Replay from 44:00") && d.reads("At the end"), "{:?}", d.texts());
+    point(&mut d, 0.37, Grip::Cancel);
     assert!(d.reads("At the end") && !d.reads("44:00"), "{:?}", d.texts());
-    point(&mut d, 0.5, Grip::Down);
-    point(&mut d, 0.5, Grip::Up);
+    point(&mut d, 0.37, Grip::Down);
+    point(&mut d, 0.37, Grip::Up);
     assert!(d.reads("Replay from 44:00"));
     d.click("rewatch");
     assert_eq!(d.asked(|o| *o == Out::WatchFrom("replay-1".into(), 44 * 60)), 1);

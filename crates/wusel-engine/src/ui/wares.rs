@@ -11,10 +11,9 @@ use super::{Extra, Local, Ui};
 use wusel_game::entity::{Kind, PileRole};
 use wusel_game::game::Game;
 
-/// The page with all goods, and the one with their statistics (and its bar).
+/// The page with all goods, and the one with their statistics.
 pub(super) const PAGE: usize = 27;
 pub(super) const HISTORY: usize = 76;
-const STATISTICS: usize = 6;
 /// Letters for something that gets less.
 pub(super) const FALLS: u8 = 13;
 /// What the page shows of a good: letters, and the same colour for the curve.
@@ -133,7 +132,7 @@ impl Ui {
     pub(super) fn open_ware(&mut self, good: u8) {
         self.close_context();
         self.press_tooltip(0, "GUI_MAIN_STAT_TT");
-        self.open_bar(STATISTICS, HISTORY);
+        self.open_bar(super::tables::STATISTICS, HISTORY);
         self.open_page(HISTORY);
         (self.sel.stat_good, self.sel.stat_rescale) = (good, true);
     }

@@ -1785,6 +1785,10 @@ pub struct Contender {
 pub struct Window {
     /// How far to the right and down in what is free, 0 to 1. `None`: in the middle, nobody has moved it.
     pub spot: Option<(f32, f32)>,
+    /// While the match goes on: only the curves of one number, small enough to stay there while people play.
+    pub small: bool,
+    /// Where the small one is. `None`: at the right below.
+    pub small_spot: Option<(f32, f32)>,
     /// It opens at once in place of the small one of the game. `None`: there is no small one.
     pub always: Option<bool>,
 }

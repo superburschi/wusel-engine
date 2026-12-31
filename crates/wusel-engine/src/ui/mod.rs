@@ -489,10 +489,10 @@ pub struct Ui {
     /// The modern overview (option `overview`).
     overview: overview::Overview,
     army: army::Army,
-    /// The stone below the panel, and of which set of pictures.
-    stone: Option<(u32, SpriteRef)>,
-    /// The ground of boxes higher than the original's, by the set of pictures, width and height.
-    grounds: HashMap<(u32, u32, u32, u32), SpriteRef>,
+    /// The stone of the panel, of which set of pictures and how high.
+    stone: Option<((u32, usize), SpriteRef)>,
+    /// The same with the green ground of the boxes in it.
+    green: Option<((u32, usize), SpriteRef)>,
     /// Who is in what the pointer is on, for its hint.
     told_members: Vec<(sidebars::Member, usize)>,
     /// Fewer pages (option `modern_panel`).
@@ -802,7 +802,7 @@ impl Ui {
             overview: Default::default(),
             army: Default::default(),
             stone: None,
-            grounds: HashMap::new(),
+            green: None,
             told_members: Vec::new(),
             modern: Default::default(),
             asked: None,
@@ -1078,17 +1078,18 @@ impl Ui {
         std::mem::take(&mut self.standing)
     }
 
+    /// The tab with the statistics leads to the large window alone, and the panel stays as it is: always in the
+    /// modern interface, else for whoever wants it so. (A lesson speaks of the pages of the original.)
+    pub(super) fn has_only_large_statistics(&self) -> bool {
+        crate::options::may_compare() && !self.script.tutorial_game && (army::is_modern() || crate::settings::get().statistics_large)
+    }
+
     /// Open a container, replacing whatever uses its surface slot.
     pub fn open_container(&mut self, i: usize) {
         let Some(slot) = self.container(i).map(|c| c.slot) else {
             return;
         };
         if self.is_open(i) {
-            return;
-        }
-        // (whoever wants it so has only the large one, which does not need this place)
-        if self.parts(i).iter().any(|p| matches!(p, 28 | 75 | 76)) && crate::options::may_compare() && crate::settings::get().statistics_large {
-            self.standing = true;
             return;
         }
         self.close_slot(slot);
@@ -1301,7 +1302,7 @@ impl Ui {
     /// Whether the pixel belongs to the interface (not the game view).
     pub fn covers(&self, x: f32, y: f32) -> bool {
         let extra = || self.extras.iter().any(|e| (e.clickable() || e.look == plate::Look::Box) && e.contains(x, y));
-        let rest = || self.ground().is_some_and(|[l, t, w, h]| x >= l && y >= t && x < l + w && y < t + h);
+        let rest = || [self.ground(), self.gap()].into_iter().flatten().any(|[l, t, w, h]| x >= l && y >= t && x < l + w && y < t + h);
         self.overlay_hit(x, y) || self.touch && self.on_pulse(x, y) || self.glance.covers(x, y) || self.news.covers(x, y) || self.hit(x, y).is_some() || extra() || rest() || self.on_ware(x, y)
     }
 
@@ -1484,10 +1485,7 @@ impl Ui {
                 Some(Local::ToolSooner(sooner)) => self.move_tool(sooner),
                 Some(Local::TryThings) => return Some(UiEvent::TryThings),
                 Some(Local::Standing) => {
-                    // (one of them is enough)
-                    if let Some(slot) = self.container(28).map(|c| c.slot) {
-                        self.close_slot(slot);
-                    }
+                    // (the page of the panel stays: without it there would be a hole)
                     return Some(UiEvent::Standing);
                 }
                 Some(Local::Help | Local::HelpLine) => return Some(UiEvent::Help),
@@ -1761,9 +1759,9 @@ impl Ui {
             } else if ci == tables::OVERVIEW && self.is_laid(ci) && c.controls.is_empty() {
                 self.draw_overview((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
             } else if ci == tables::WINDOW && !self.has_boxes() && self.is_laid(ci) {
-                self.draw_lower_view((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
+                self.draw_lower_view((device, queue), cache, sets, batch, &white, [cx, cy, c.width.into(), c.height.into()]);
             } else if ci == tables::WINDOW && self.has_boxes() && self.container(ci).is_some_and(|own| [own.width, own.height] != [c.width, c.height]) {
-                self.draw_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
+                self.draw_panel_box((device, queue), cache, sets, batch, [cx, cy, c.width.into(), c.height.into()]);
                 if let Some(picture) = self.window_rect() {
                     let [x, y, w, h] = picture.map(|v| v as f32);
                     glance::outline(batch, &white, [x - 1.0, y - 1.0, w + 2.0, h + 2.0], glance::UNDER);
@@ -1949,7 +1947,7 @@ impl Ui {
         self.draw_rest((device, queue), cache, sets, batch);
         // (what is in it comes later)
         if let Some(p) = self.below_at(below::Part::Groups) {
-            self.draw_box((device, queue), cache, sets, batch, [0.0, p.y as f32, edges::WIDTH, p.high as f32]);
+            self.draw_panel_box((device, queue), cache, sets, batch, [0.0, p.y as f32, edges::WIDTH, p.high as f32]);
         }
         if let Some(beside) = self.wares.beside {
             self.draw_box((device, queue), cache, sets, batch, beside);

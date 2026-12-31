@@ -20,6 +20,8 @@ use wusel_ui::{
 /// The page of the program.
 pub(super) const OURS: &str = "https://github.com/wusel-engine/wusel-engine";
 /// Where players and makers talk with each other.
+/// The page about it, for players.
+pub(super) const SITE: &str = "https://wusel.warpzone.gg";
 pub const DISCORD: &str = "https://discord.gg/fzqeXfgyVQ";
 
 /// Whose the main menu is, by the names of the texts: as it was in the old game, the game's own menu
@@ -71,7 +73,8 @@ impl Menu {
         let numbers = w.rules.iter().map(|(g, n)| self.tw("rules-of", &[("game", &game(*g)), ("number", n)]));
         let text = [self.tw("version", &[("version", &w.version)])].into_iter().chain(numbers).collect::<Vec<_>>().join("\n");
         let text = if w.rules.is_empty() { text } else { format!("{text}\n\n{}", self.t("rules-same")) };
-        Some(Credit { name: "Wusel Engine".into(), text, page: Some(OURS.into()) })
+        let text = format!("{}\n\n{text}", self.t("credit-wusel"));
+        Some(Credit { name: "Wusel Engine".into(), text, page: Some(SITE.into()) })
     }
 
     /// The projects this engine stands on, what the client adds, and the
@@ -99,7 +102,7 @@ impl Menu {
             all.iter().map(make).collect()
         });
         let of = |row: Option<std::rc::Rc<str>>| all.iter().find(|c| Some(c.0.as_str()) == row.as_deref()).map(|c| &c.1);
-        let name = if self.world.only.is_some() { "original-credits" } else { "credits" };
+        let name = if self.world.only.is_some() && !self.has_help_page() { "original-credits" } else { "credits" };
         let mut p = Page::new("credits", "credits", &self.t(name)).note(&self.t("credits-text")).with("list", Body::Items(items.clone()));
         if let Some(c) = of(self.seen_row(&items, l)) {
             let page = c.page.as_ref().map_or(String::new(), |p| format!("\n\n{}", plain(p)));
@@ -107,7 +110,12 @@ impl Menu {
             p = p.with("story", Body::Story { title: c.name.as_str().into(), text: text.into(), pic: None });
         }
         if of(self.chosen_row(&items, l)).is_some_and(|c| c.page.is_some()) {
-            p = p.with("act", Body::Items(Items::new("credit-act", vec![self.main("page", "open-page", Some(Sign::Globe))])));
+            let mut act = vec![self.main("page", "open-page", Some(Sign::Globe))];
+            // (the first of them is this program: where people talk about it, and what is new in it)
+            if self.seen_row(&items, l).as_deref() == Some("credit:0") {
+                act.extend([self.discord(), self.small("news", "news", Some(Sign::Star))]);
+            }
+            p = p.with("act", Body::Items(Items::new("credit-act", act)));
         }
         p
     }
@@ -296,6 +304,8 @@ impl Menu {
             return;
         }
         match (kind, name) {
+            ("credits", "news") => self.open(ui, "news"),
+            ("credits", "discord") => self.out(Out::Web(DISCORD.into())),
             ("credits", _) => {
                 if name.starts_with("credit:") && self.at.credits.chosen != name {
                     self.at.credits.chosen = name.into();

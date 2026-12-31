@@ -315,8 +315,8 @@ pub enum Out {
     GiveUp(u8),
     /// The match under the pages has ended (`World::ended`): away from it, or stay there.
     Ended { leave: bool },
-    /// The window with the statistics goes there (`world::Window::spot`).
-    Window { spot: Option<(f32, f32)> },
+    /// The window with the statistics is small from now on, or large (`world::Window::small`).
+    WindowSmall(bool),
     /// It opens at once from now on, or the small one of the game does.
     WindowAlways(bool),
     /// Somebody was about to leave the match under the pages.

@@ -57,8 +57,7 @@ replay-again = 重播
 ## 游戏中
 
 chat-say = 说：{ $line }
-cheats-on = 作弊已开启！
-cheats-off = 作弊已关闭！
+cheats-on = 作弊已开启
 cheats-sign = 作弊
 cheats-win = 获胜
 cheats-lose = 认输

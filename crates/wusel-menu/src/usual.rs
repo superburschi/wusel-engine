@@ -606,6 +606,7 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
     };
     let mut body = match &*page.kind {
         _ if roomy.is_some() => roomy.unwrap_or_default(),
+        "profile" if wide && !page.aside.is_empty() => about_somebody(page, room),
         _ if quiet && &*page.kind != "free" => alone(page, &mut parts, room),
         // a table and all rules next to each other need more
         "free" if wide && room.w >= 1450.0 => lobby(page, &mut parts, room, within.w),
@@ -814,9 +815,20 @@ fn alone(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
             _ => kids.push(aside(p, room, low)),
         }
     }
-    let middle = column(kids).gap(16.0);
     let mut out: Vec<Node> = heading(page, Vec::new()).into_iter().collect();
     out.extend(tabs);
+    // (what there is to know at the left, what can be done at the right)
+    if ["online", "minds"].contains(&&*page.kind) && room.w >= 1250.0 && !low && kids.len() > 1 && page.part("story").is_some() {
+        let about = kids.remove(0);
+        if let Some(Part { body: Body::Items(l), .. }) = act {
+            kids.splice(0..0, l.items.iter().map(|i| button(i, low)));
+        }
+        let what = scroll(page.id.at(2), column(kids).gap(14.0));
+        out.push(row(vec![column(vec![about]).plate(Plate::Row).width(Len::Fill(1.0)), what.width(Len::Fill(1.0))]).gap(28.0).align(Align::Start, Align::Start).fill());
+        out.extend(help.map(|h| skin::part(&h.body, room)));
+        return out;
+    }
+    let middle = column(kids).gap(16.0);
     out.push(column(vec![scroll(page.id.at(2), middle)]).fill().most(1000.0, 0.0).own(Align::Center));
     let mut foot = Vec::new();
     if let (Some(h), false) = (help, low) {
@@ -835,6 +847,41 @@ fn alone(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
         None => {}
     }
     out.extend(foot);
+    out
+}
+
+/// Who plays, and what can be done about that, at the left; the last matches and the friends at the right, each with its name
+/// and a sentence while there is nothing of it.
+fn about_somebody(page: &Page, room: &Room) -> Vec<Node> {
+    let items = |slot: &str| if let Some(Body::Items(l)) = page.part(slot) { l.items.to_vec() } else { Vec::new() };
+    let mut left = Vec::new();
+    if let Some(Body::Story { title, text, pic }) = page.part("story") {
+        left.push(story(title, text, *pic, 240.0));
+    }
+    let honours = items("honours");
+    if !honours.is_empty() {
+        left.push(column(honours.iter().map(|i| line(i, false)).collect()).gap(6.0));
+    }
+    left.push(column(items("more").iter().map(|i| button(i, true)).collect()).gap(10.0));
+    let mut right = Vec::new();
+    for (n, slot) in ["list", "friends"].into_iter().enumerate() {
+        let Some(over) = page.aside.get(n) else { continue };
+        let all = items(slot);
+        right.push(head(&over.name).lines(1));
+        if let Some(p) = page.parts.iter().find(|p| slot == "friends" && p.slot == "code") {
+            right.push(skin::part(&p.body, room));
+        }
+        match all.is_empty() {
+            true => right.push(column(vec![note(&over.help).lines(3)]).plate(Plate::Row).wide()),
+            false => right.push(column(all.iter().map(|i| line(i, false)).collect()).gap(6.0)),
+        }
+    }
+    let mut out: Vec<Node> = heading(page, Vec::new()).into_iter().collect();
+    let side = |at: u16, kids: Vec<Node>| scroll(page.id.at(at.into()), column(kids).gap(14.0));
+    out.push(row(vec![side(2, left).width(Len::Fill(1.0)).tall(), side(5, right).width(Len::Fill(1.6)).tall()]).gap(36.0).fill());
+    if let Some(p) = page.parts.iter().find(|p| p.slot == "help" && room.h >= 820.0) {
+        out.push(skin::part(&p.body, room));
+    }
     out
 }
 
@@ -896,6 +943,9 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
             tabs.push(space().wide());
             tabs.extend(all.iter().map(|i| button(i, true)));
         } else {
+            // (help is what somebody looks for: it stands there itself, as long as there is room)
+            let ask = buttons.and_then(|all| all.iter().find(|i| i.sign == Some(Sign::Ask)));
+            right.extend(ask.filter(|i| !is_inside(page) && names + 420.0 * right.len() as f32 + broad_as(&i.name) + 200.0 <= room.w).map(|i| button(i, true)));
             right.extend(few.map(|p| opens_all(&[p])));
         }
     }
@@ -1342,6 +1392,8 @@ pub(crate) const WINDOW: &str = "window";
 pub(crate) const HANDLE: &str = "window-handle";
 /// So much stays free above it, in units: there the time and the peace of the match are.
 pub(crate) const CLOCK: f32 = 46.0;
+/// How large the small one is.
+const SMALL: (f32, f32) = (680.0, 400.0);
 
 /// How it looks: the same over every game, dark and thin enough to see the match through it.
 fn standing_theme() -> &'static Theme {
@@ -1358,32 +1410,36 @@ fn standing_theme() -> &'static Theme {
 
 /// How a match stands or has ended, over it: a window that leaves the match around it free.
 fn standing(page: &Page, room: &Room) -> Node {
+    let items = |slot: &str| if let Some(Body::Items(l)) = page.part(slot) { &l.items[..] } else { &[] };
     // (what a finger can press is so high that there would be hardly any line of the table)
     let low = room.h < (8.0 * room.finger).max(700.0);
     let high = room.h - CLOCK;
-    let w = if room.w < 1300.0 { room.w - 16.0 } else { (room.w * 0.92).min(1760.0) };
-    let h = if low { high - 10.0 } else { (high * 0.86).min(1150.0) };
-    let items = |slot: &str| if let Some(Body::Items(l)) = page.part(slot) { &l.items[..] } else { &[] };
+    // (what makes it larger is only there while it is small)
+    let small = items("size").iter().any(|i| i.sign == Some(Sign::Larger));
+    let w = if small { SMALL.0.min(room.w - 16.0) } else if room.w < 1300.0 { room.w - 16.0 } else { (room.w * 0.92).min(1760.0) };
+    let h = if small { SMALL.1.min(high - 10.0) } else if low { high - 10.0 } else { (high * 0.86).min(1150.0) };
     let close = icon_button(BACK, Sign::Cross, page.back.as_deref().unwrap_or_default()).key(Action::Back);
     let told = note(&page.note).lines(1).wide().spare();
-    let mut line = vec![head(&page.title).lines(1).width(Len::Fit), told];
-    line.extend(items("move").iter().map(|i| button(i, true)));
-    let line = row(vec![row(line).gap(20.0).wide().height(Len::Fill(1.0)).id(HANDLE), close]).gap(12.0).least(0.0, 62.0).align(Align::Stretch, Align::Start);
-    let inner = Room { w: w - 48.0, h: h - 2.0 * room.finger.max(62.0) - 46.0, ..*room };
+    let line = row(vec![head(&page.title).lines(1).width(Len::Fit), told]).gap(20.0).wide().height(Len::Fill(1.0)).id(HANDLE);
+    let size = items("size").iter().map(|i| icon_button(i.id, i.sign.unwrap_or(Sign::Smaller), &i.name));
+    let line = row([line].into_iter().chain(size).chain([close]).collect()).gap(12.0).least(0.0, 62.0).align(Align::Stretch, Align::Start);
+    let inner = Room { w: w - 48.0, h: h - if small { 1.0 } else { 2.0 } * room.finger.max(62.0) - 46.0, ..*room };
     let mut kids = vec![line];
     let said = page.part("said").map(|b| skin::part(b, &inner));
     // (the numbers have the rest)
     let rest = Room { h: inner.h - said.as_ref().map_or(0.0, |n| n.most_h + 8.0), ..inner };
     kids.extend(said);
     kids.extend(page.part("people").map(|b| skin::part(b, &rest).fill()));
-    // the way back is at the left, the way on at the right
+    // the way back is at the left, the way on at the right (while the match goes on the cross above is enough)
     let act = items("act");
     let mut foot: Vec<Node> = act.iter().take(1).map(|i| button(i, true)).collect();
     foot.extend(page.part("always").map(|b| skin::part(b, &inner).spare()));
     foot.push(space().height(Len::Fit).wide());
     foot.extend(page.part("secret").map(|b| skin::part(b, &inner).spare()));
     foot.extend(act.iter().skip(1).map(|i| button(i, true)));
-    kids.push(row(foot).gap(12.0));
+    if foot.len() > 1 {
+        kids.push(row(foot).gap(12.0));
+    }
     let (x, y) = page.spot.unwrap_or((0.5, 0.5));
     let window = column(kids).gap(8.0).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h)).id(WINDOW).anchor(x, y);
     column(vec![space().height(Len::Units(CLOCK)), stack(vec![window]).fill()]).gap(0.0).fill()
