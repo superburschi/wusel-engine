@@ -53,6 +53,8 @@ pub struct Typed {
     pub from: usize,
     /// Somebody has a controller: the field has a sign for the keyboard on the screen.
     pub sign: bool,
+    /// How far the text was moved when it was painted last (`Written::moved`).
+    pub moved: f32,
 }
 
 /// A line of a field somebody types in: where each of its letters begins, and where the last one ends.
@@ -63,6 +65,8 @@ pub struct Written {
     pub first: usize,
     pub at: Rect,
     pub begins: Vec<f32>,
+    /// How far the text is moved so that the caret is seen: pixels in a line, lines where there are many.
+    pub moved: f32,
 }
 
 impl Written {
@@ -1756,7 +1760,7 @@ impl<'a> Painter<'a> {
                 self.sign(Sign::Keyboard, r.anchor(d, d, 0.5, 0.5), l.note);
                 at.w = (r.x - at.x).max(0.0);
             }
-            let (text, caret) = typed.map_or((text.clone(), None), |x| (Rc::from(&*x.text), Some((x.from, x.caret))));
+            let (text, caret) = typed.map_or((text.clone(), None), |x| (Rc::from(&*x.text), Some((x.from, x.caret, x.moved))));
             return self.many_lines(&text, (it.node.id, caret), at, most, l.ink);
         }
         let Some(x) = typed else {
@@ -1783,7 +1787,7 @@ impl<'a> Painter<'a> {
             let free = (at.w - m.px(10.0) - self.fonts.width(&text, false, &m.styles[Role::Body as usize])).max(0.0);
             at = at.inset(Sides { left: (free * mid).round(), ..Sides::default() });
         }
-        self.typing_in(&text, (x.from, x.caret), at, l.ink, it.node.id);
+        self.typing_in(&text, (x.from, x.caret, x.moved), at, l.ink, it.node.id);
     }
 
     /// A number while somebody types it.
@@ -1796,7 +1800,7 @@ impl<'a> Painter<'a> {
             let mark = Rect { w: (w + m.px(4.0)).min(at.w), ..at.anchor(at.w, m.px(36.0), 0.0, 0.5) };
             self.out.fill(mark, m.px(4.0), faded(self.th.accent, 0.5));
         }
-        self.typing_in(&x.text, (x.caret, x.caret), at, l.ink, Id::NONE);
+        self.typing_in(&x.text, (x.caret, x.caret, 0.0), at, l.ink, Id::NONE);
     }
 
     /// As much of a text as there is room for, and "…".
@@ -1816,9 +1820,9 @@ impl<'a> Painter<'a> {
     }
 
     /// Text in as many lines as it needs, of which `most` are seen: with a caret those around it,
-    /// else the first ones.
-    /// and what is marked from there to the other number.
-    fn many_lines(&mut self, text: &str, (id, typed): (Id, Option<(usize, usize)>), at: Rect, most: usize, ink: Color) {
+    /// else the first ones, and what is marked from there to the other number. They stay where they were as long as the caret
+    /// is seen there.
+    fn many_lines(&mut self, text: &str, (id, typed): (Id, Option<(usize, usize, f32)>), at: Rect, most: usize, ink: Color) {
         let caret = typed.map(|t| t.1);
         let m = self.m;
         let s = m.styles[Role::Body as usize];
@@ -1826,15 +1830,16 @@ impl<'a> Painter<'a> {
         let lines = self.fonts.wrap(text, &s, at.w - m.px(6.0));
         let step = s.size * s.line;
         let here = caret.map(|c| lines.iter().rposition(|l| l.0 <= c).unwrap_or(0));
-        let from = here.map_or(0, |h| (h + 1).saturating_sub(most));
+        let moved = typed.map_or(0, |t| t.2 as usize).min(lines.len().saturating_sub(most));
+        let from = here.map_or(0, |h| moved.clamp((h + 1).saturating_sub(most), h));
         self.out.clip(at);
         for (n, (first, line)) in lines.iter().enumerate().skip(from).take(most) {
             let row = Rect { y: at.y + (n - from) as f32 * step, h: step, ..at };
             // (the rest is there as soon as somebody writes on)
             let cut = caret.is_none() && n + 1 == from + most && lines.len() > n + 1;
             let line: Rc<str> = if cut { format!("{}…", line.trim_end()).into() } else { line.as_str().into() };
-            if let Some(marked) = typed {
-                self.write(id, (*first, &line), marked, row, &s);
+            if let Some((a, b, _)) = typed {
+                self.write(id, (*first, &line), (a, b, from as f32), row, &s);
             }
             let laid = self.fonts.lay(&line, false, &s, f32::INFINITY, 1);
             self.lay_down(&laid, Rect { w: laid.w, ..row }, 0.0, 0.5, ink, Role::Body);
@@ -1850,7 +1855,7 @@ impl<'a> Painter<'a> {
     }
 
     /// Notes where the letters of a line are, and puts a mark under those between both numbers. `at`: from where its text begins.
-    fn write(&mut self, id: Id, (first, line): (usize, &str), (a, b): (usize, usize), at: Rect, s: &crate::text::Style) {
+    fn write(&mut self, id: Id, (first, line): (usize, &str), (a, b, moved): (usize, usize, f32), at: Rect, s: &crate::text::Style) {
         let ends: Vec<usize> = line.char_indices().map(|c| c.0).chain([line.len()]).collect();
         let begins: Vec<f32> = ends.iter().map(|n| at.x + self.fonts.width(&line[..*n], false, s)).collect();
         let place = |n: usize| begins[n.clamp(first, first + begins.len() - 1) - first];
@@ -1859,11 +1864,12 @@ impl<'a> Painter<'a> {
             let h = (s.size * 1.3).round();
             self.out.fill(Rect::new(from, at.y + (at.h - h) / 2.0, to - from, h).snapped(), self.m.px(3.0), faded(self.th.accent, 0.5));
         }
-        self.written.push(Written { id, first, at, begins });
+        self.written.push(Written { id, first, at, begins, moved });
     }
 
-    /// Text with a caret, moved so that the caret is seen, and what is marked from there to the other number.
-    pub fn typing_in(&mut self, text: &str, (from, caret): (usize, usize), at: Rect, ink: Color, id: Id) {
+    /// Text with a caret, moved so that the caret is seen, and what is marked from there to the other number. It stays where it
+    /// was as long as the caret is seen there: else it would run away under the pointer of whoever marks a part.
+    pub fn typing_in(&mut self, text: &str, (from, caret, moved): (usize, usize, f32), at: Rect, ink: Color, id: Id) {
         let m = self.m;
         let s = m.styles[Role::Body as usize];
         let s = crate::text::Style { min: s.size, ..s };
@@ -1872,9 +1878,10 @@ impl<'a> Painter<'a> {
         let x = self.fonts.width(&head, false, &s);
         let laid = self.fonts.lay(&Rc::from(text), false, &s, f32::INFINITY, 1);
         let thick = m.px(3.0).max(2.0);
-        let dx = (x + thick + m.px(6.0) - at.w).max(0.0);
+        let room = thick + m.px(6.0) - at.w;
+        let dx = moved.min(laid.w + room).clamp((x + room).max(0.0), x.max(x + room).max(0.0));
         self.out.clip(at);
-        self.write(id, (0, text), (from, caret), Rect { x: at.x - dx, ..at }, &s);
+        self.write(id, (0, text), (from, caret, dx), Rect { x: at.x - dx, ..at }, &s);
         self.lay_down(&laid, Rect { x: at.x - dx, w: laid.w, ..at }, 0.0, 0.5, ink, Role::Body);
         if self.calm || self.now.rem_euclid(1.0) < 0.6 {
             let h = (s.size * 1.15).round();
