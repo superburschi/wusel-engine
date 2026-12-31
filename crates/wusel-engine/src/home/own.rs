@@ -455,6 +455,7 @@ pub(super) fn need(game: GameId) -> Option<Need> {
 /// is written into the copy.)
 fn after_copy(game: GameId, copy: &Path, _watch: &Watch) {
     log::info!("our copy of {} is complete: {}", game.title(), copy.display());
+    super::seen::name_ahead(game, copy);
 }
 
 /// A copy is made although no page is there: the next pages do not begin with it a second time.
