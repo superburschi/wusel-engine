@@ -49,12 +49,14 @@ pub const EXPERIMENTAL: [&str; 4] = ["dark_tribe", "more_tribes", "view_3d", "te
 /// works as in the original there until somebody asks for experimental things (option `experimental`), whatever their
 /// preset says. The other games have it as the preset says. Whatever is approved leaves this list, and nothing else has
 /// to be changed.
-pub const WAITING: [&str; 11] = [
-    // the "?" at the panel; the key for the help stays
+pub const WAITING: [&str; 1] = ["map_drawing"];
+
+/// What simply belongs to a match, on in Modern and off in Original: nobody is asked for it, and among the settings it is only
+/// found by whoever searches for it.
+pub const QUIET: [&str; 9] = [
+    // the "?" at the panel, the chains of goods, the page with the savegames, the players and how strong they are
     "help_button",
     "chains_button",
-    "held_help",
-    // the page over the match, and the list in words: until then the savegames are where they were
     "save_page",
     "players_page",
     "house_damage",
@@ -62,7 +64,6 @@ pub const WAITING: [&str; 11] = [
     "destination_list",
     "strongest_in",
     "signals",
-    "map_drawing",
 ];
 
 /// The look of our own menu for all games, for whoever wants that one: a value of the option `menu`.
@@ -602,7 +603,6 @@ pub const OPTIONS: &[Opt] = &[
     // the original asks about every building, Modern only about the last tower
     local("ask_crush", C::Interface, &[S4], ASK_CRUSH, [0, 0, 2]),
     local("more_keys", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
-    local("held_help", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("order_ring", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("order_routes", C::Interface, &[S3, S4], Kind::Switch, [0, 0, 0]),
     local("workshop_reasons", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
@@ -1320,7 +1320,6 @@ pub const TOPICS: &[(&str, &[&str])] = &[(
         "zoom_to_pointer",
         "keys",
         "more_keys",
-        "held_help",
         "quick_orders",
         "own_pointer",
         "pointer_size",

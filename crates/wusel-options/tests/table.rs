@@ -317,7 +317,6 @@ fn shared_or_personal() {
         "fifty_at_once",
         "ask_crush",
         "more_keys",
-        "held_help",
         "order_ring",
         "order_routes",
         "workshop_reasons",
@@ -622,6 +621,16 @@ fn groups_of_the_settings() {
     }
     for (name, of) in TOPICS {
         assert!(of.iter().enumerate().all(|(n, key)| find(key).is_some() && !of[..n].contains(key)), "{name}: {of:?}");
+    }
+}
+
+/// Nobody is asked for it, so it has to be right by itself: off in the original, on in Modern, and only the player sees it.
+#[test]
+fn what_is_quiet_is_right_by_itself() {
+    for key in wusel_options::QUIET {
+        let o = wusel_options::find(key).unwrap_or_else(|| panic!("{key} is gone"));
+        assert_eq!((o.scope, o.presets[0], o.presets[2]), (wusel_options::Scope::Local, 0, 1), "{key}");
+        assert!(!wusel_options::WAITING.contains(&key), "{key}");
     }
 }
 

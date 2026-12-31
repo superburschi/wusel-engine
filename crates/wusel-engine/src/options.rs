@@ -491,10 +491,7 @@ fn is_of_four() -> bool {
 
 /// Nobody has approved this for Settlers IV yet: there it is as in the original ([`wusel_options::WAITING`]).
 pub fn waits(key: &str) -> bool {
-    // (the original's page with the savegames has no room for fingers, and without the building at the first tap that one
-    // builds at once)
-    let needed = ["save_page", "placement_preview"].contains(&key) && crate::touch::is_phone();
-    wusel_options::WAITING.contains(&key) && !needed && is_plain()
+    wusel_options::WAITING.contains(&key) && is_plain()
 }
 
 /// The option `key` is on (not 0).
@@ -875,9 +872,9 @@ pub fn may_compare() -> bool {
     players_own("match_statistics")
 }
 
-/// The key for the help opens ours. (It does so also where no button leads there.)
+/// The key for the help opens ours.
 pub fn may_open_help() -> bool {
-    may_ask_for_help() || waits("help_button")
+    may_ask_for_help()
 }
 
 /// The "?" at the panel leads to everything one can look up.
@@ -1141,9 +1138,7 @@ pub fn least_delay() -> u32 {
 /// So many of the savegames that are written by themselves are kept: the small windows of the
 /// originals have no room for more than the newest.
 pub fn autosave_copies() -> usize {
-    // (also while that page waits: whoever has it in their preset does not lose the way back to an earlier one)
-    let waits = || waits("save_page") && !forced_vanilla() && find("save_page").is_some_and(|o| with_active(|a| a.preset.value(o) != 0));
-    if on("save_page") || waits() { 5 } else { 1 }
+    if on("save_page") { 5 } else { 1 }
 }
 
 /// How fast a match with others runs, as its host wants it.
@@ -1340,7 +1335,7 @@ mod tests {
             wusel_options::WAITING.map(set_to)
         };
         assert_eq!(kept(false), kept(true));
-        assert!(!may_ask_for_help() && may_open_help() && !may_open_chains(), "the key for the help stays");
+        assert!(!waits("help_button") && !waits("signals"), "only what nobody has approved");
         assert_eq!((autosave_copies(), copies), (5, 5), "as many savegames as before");
         PLAIN.set(false);
     }

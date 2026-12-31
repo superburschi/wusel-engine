@@ -23,7 +23,6 @@ pub(crate) mod finder;
 mod fits;
 pub mod glance;
 pub mod guise;
-pub mod held;
 mod history;
 mod hospital;
 mod in_land;
@@ -527,8 +526,6 @@ pub struct Ui {
     /// corner with the time it was last asked for.
     pub label: crate::label::Label,
     explained: Option<(String, std::time::Instant)>,
-    /// What goes with the keys that are held at the moment.
-    pub beside_held: Option<held::BesideHeld>,
     /// Explanation of what is under the pointer, where the files have none.
     about: Option<String>,
     commands: Vec<Command>,
@@ -831,7 +828,6 @@ impl Ui {
             label: Default::default(),
             mission_level: None,
             explained: None,
-            beside_held: None,
             commands: Vec::new(),
             audio: None,
             audio_cur: crate::audio::Settings::default(),
@@ -2007,7 +2003,6 @@ impl Ui {
         self.draw_script(device, queue, cache, sets, batch, &white);
         self.draw_tooltip(device, queue, cache, sets, batch, &white);
         self.draw_pulse_told(device, queue, cache, batch, &white);
-        self.draw_beside_held((device, queue), cache, sets, batch, &white);
     }
 
     /// Horizontal bars in an owner-drawn area (statistics).
