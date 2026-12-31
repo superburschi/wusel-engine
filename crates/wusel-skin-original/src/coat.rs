@@ -22,8 +22,10 @@ use wusel_ui::{
 /// So large is the ground of a page before it begins again, in pixels.
 const PAGE: (u32, u32) = (1344, 832);
 
-/// The one button a page is about, from its top to its bottom: the same red in all of them.
-const MAIN: (u32, u32) = (0xb0_33_2a, 0x86_1f_17);
+/// The one button a page is about, from its top to its bottom: red, and golden where all others are red.
+fn main(game: GameId) -> (u32, u32) {
+    if game == GameId::S1 { (0xa8_74_1e, 0x7c_50_0e) } else { (0xb0_33_2a, 0x86_1f_17) }
+}
 
 /// Colours as they are written in a theme. Everything is dark, so that what somebody can press is seen at once.
 struct Coat {
@@ -40,8 +42,8 @@ struct Coat {
 
 fn coat(game: GameId) -> Coat {
     let (board, button, metal, note) = match game {
-        GameId::S1 => ((Made::Wood(4), 0x1f_10_08, 0x32_1b_0e), (0x9c_5d_2c, 0x74_3f_17), [0xd9_a5_66, 0x9c_6c_38, 0x2c_16_09], 0xe6_cd_a0),
-        GameId::S2 => ((Made::Wood(4), 0x20_17_0a, 0x32_26_12), (0x8a_6c_2c, 0x68_4e_19), [0xd9_bd_78, 0x9c_82_44, 0x2a_1f_0c], 0xe2_d5_b0),
+        GameId::S1 => ((Made::Wood(4), 0x20_0b_08, 0x36_15_10), (0xa0_2c_22, 0x72_1a_13), [0xe0_b0_6a, 0x9c_70_38, 0x2c_12_09], 0xec_cc_b0),
+        GameId::S2 => ((Made::Wood(4), 0x24_12_06, 0x3a_20_0c), (0xb8_5a_16, 0x8c_3e_0b), [0xec_c0_72, 0xa4_7c_3c, 0x2e_18_08], 0xea_d3_b0),
         GameId::S3 => ((Made::Wood(4), 0x0a_13_2c, 0x15_24_4c), (0x3a_61_ae, 0x23_43_86), [0xe0_b8_4e, 0xa4_82_30, 0x2b_20_0a], 0xc4_d2_f2),
         GameId::S4 => ((Made::Wood(4), 0x08_20_0e, 0x13_38_1c), (0x2c_76_38, 0x1a_52_25), [0xdc_c6_7c, 0x9a_86_48, 0x14_22_10], 0xcc_dc_c4),
         GameId::Wl => ((Made::Wood(5), 0x1e_13_0d, 0x32_21_17), (0x86_60_40, 0x5c_3f_28), [0xc9_a9_7b, 0x8a_68_44, 0x1c_11_0a], 0xdc_c8_a8),
@@ -145,14 +147,15 @@ pub fn pictures(game: GameId, folder: &Path, language: &str, fine: bool) -> Vec<
     all.push(("coat.panel".into(), stuff::framed(&board, 0.0)));
     let solid = |(top, bottom): (u32, u32), by: f32| -> (Glass, Glass) { ((hue(top).map(|v| v * by), 1.0), (hue(bottom).map(|v| v * by), 1.0)) };
     let glass = |v: f32, much: f32| -> (Glass, Glass) { (([v, v * 0.92, v * 0.8], much), ([0.0; 3], much + 0.1)) };
+    let main = main(game);
     let quiet = (mix(hue(c.board.1), light, 0.6), 1.0);
     for (name, of, line, nails) in [
         ("button", solid(c.button, 1.0), (light, 1.0), true),
         ("button-lit", solid(c.button, 1.28), (mix(light, [255.0; 3], 0.5), 1.0), true),
         ("button-down", solid((c.button.1, c.button.0), 0.8), (light, 1.0), true),
-        ("main", solid(MAIN, 1.0), (light, 1.0), true),
-        ("main-lit", solid(MAIN, 1.25), (mix(light, [255.0; 3], 0.5), 1.0), true),
-        ("main-down", solid((MAIN.1, MAIN.0), 0.85), (light, 1.0), true),
+        ("main", solid(main, 1.0), (light, 1.0), true),
+        ("main-lit", solid(main, 1.25), (mix(light, [255.0; 3], 0.5), 1.0), true),
+        ("main-down", solid((main.1, main.0), 0.85), (light, 1.0), true),
         ("dark", glass(14.0, 0.6), quiet, false),
         ("dark-lit", glass(60.0, 0.8), (light, 1.0), false),
     ] {

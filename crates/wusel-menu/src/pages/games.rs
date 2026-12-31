@@ -555,13 +555,9 @@ impl Menu {
         } else {
             main.extend([self.small("behind:support", "support", Some(Sign::Ask)), options].into_iter().chain(editor));
         }
-        if g == GameId::S4 {
-            // (for now: see `Menu::open_showcase`)
-            let quiet = |i: Item| match ours {
-                true => Item { sign: Some(Sign::Trial), note: self.t("alpha").into(), ..i },
-                false => Item { sign: Some(Sign::Eye), ..i },
-            };
-            main.extend(self.showcase(Rank::Small).map(quiet));
+        // (for now: see `Menu::open_showcase`; ours has it behind "Single player")
+        if g == GameId::S4 && !ours {
+            main.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }));
         }
         // (after a crash the news say so, larger)
         if !ours && !w.report.crashed {
@@ -748,6 +744,9 @@ impl Menu {
         if few {
             let ways = [("people", alone, Sign::Person), ("honours", !w.honours.is_empty() && !self.is_page_of_four(), Sign::Star), ("minds", w.can.minds, Sign::Computer)];
             all.extend(ways.into_iter().filter(|x| x.1).map(|(name, _, sign)| self.small(name, if name == "people" && self.is_page_of_four() { "profile" } else { name }, Some(sign))));
+            if self.is_page_of_four() && self.is_drawn() {
+                all.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Trial), note: self.t("alpha").into(), ..i }));
+            }
         }
         all.push(Item { rank: Rank::Normal, ..self.small("back", "back", Some(Sign::Left)) });
         let p = Page::new("start", "start", &self.t("original-alone")).with("main", Body::Items(Items::new("start-single", all)));

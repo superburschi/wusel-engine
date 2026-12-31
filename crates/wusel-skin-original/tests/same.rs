@@ -140,13 +140,21 @@ fn entries_stay_where_they_are() {
             for game in [GameId::S4, GameId::S3, GameId::S2, GameId::S1] {
                 let skin: Rc<dyn Skin> = Rc::new(Original::with(game, Path::new(""), "en", theme_of(game)).drawn());
                 let mut d = Desk::wearing(worn(skin, Vec::new()), language, screen, sample::drawn(world(game), true));
-                let far = |a: &Rect, b: &Rect| (a.x - b.x).abs().max((a.y - b.y).abs()).max((a.w - b.w).abs()) > 1.5;
+                // (the ways away are mere words: they begin at the same place, or end there)
+                let far = |entry: &str, a: &Rect, b: &Rect| {
+                    let along = match entry {
+                        "games" | "back" => (a.x - b.x).abs(),
+                        "quit" => (a.right() - b.right()).abs(),
+                        _ => (a.x - b.x).abs().max((a.w - b.w).abs()),
+                    };
+                    along.max((a.y - b.y).abs()) > 1.5
+                };
                 d.show("start");
                 for (known, entry) in known.iter_mut().zip(FIRST) {
                     // (what there is to try in Settlers IV may share the line of this one)
                     let Some(r) = d.ui.rect(id(entry)).filter(|_| entry != "single" || game != GameId::S4) else { continue };
                     match known {
-                        Some(k) if far(k, &r) => out.push(format!("{game:?} {name} {size} {language} {entry}: {k:?} and {r:?}")),
+                        Some(k) if far(entry, k, &r) => out.push(format!("{game:?} {name} {size} {language} {entry}: {k:?} and {r:?}")),
                         Some(_) => {}
                         None => *known = Some(r),
                     }
@@ -155,10 +163,41 @@ fn entries_stay_where_they_are() {
                 d.show("single");
                 for (first, other) in [(top, "campaigns"), (away, "back")] {
                     match (first, d.ui.rect(id(other))) {
-                        (Some(a), Some(b)) if !far(&a, &b) => {}
+                        (Some(a), Some(b)) if !far(other, &a, &b) => {}
                         (a, b) => out.push(format!("{game:?} {name} {size} {language} {other}: {a:?} and {b:?}")),
                     }
                 }
+            }
+        }
+        out
+    });
+    assert!(wrong.is_empty(), "{} times:\n{}", wrong.len(), wrong.iter().take(60).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+/// The version stands in the corner whatever there is to read, and what somebody has to read stands beside it, not over an entry.
+#[test]
+fn the_version_is_always_there() {
+    let new = |g| World { update_came: true, update: wusel_menu::world::Update::There("9.9.9".into()), version: "0.5.1".into(), ..sample::original(g) };
+    let old = |g| World { version: "0.5.1".into(), ..sample::original(g) };
+    let wrong = every_size(|size, screen| {
+        let mut out = Vec::new();
+        for (game, language) in [GameId::S4, GameId::S2].into_iter().flat_map(|g| ["de", "ru"].map(|l| (g, l))) {
+            let mut at = Vec::new();
+            for world in [old(game), new(game)] {
+                let skin: Rc<dyn Skin> = Rc::new(Original::with(game, Path::new(""), "en", theme_of(game)).drawn());
+                let mut d = Desk::wearing(worn(skin, Vec::new()), language, screen, sample::drawn(world, true));
+                d.show("start");
+                at.push(d.ui.rect(id("which-version")).map(|r| (r.right(), r.y)));
+                let news = d.ui.rect(id("news"));
+                let entries = ["tutorial", "single", "online", "saves", "editor", "options", "games", "quit", "which-version"];
+                for r in entries.iter().filter_map(|e| Some((e, d.ui.rect(id(e))?))) {
+                    if news.is_some_and(|n| n.x < r.1.right() - 1.0 && r.1.x < n.right() - 1.0 && n.y < r.1.bottom() - 1.0 && r.1.y < n.bottom() - 1.0) {
+                        out.push(format!("{game:?} {size} {language}: the news lie over {}", r.0));
+                    }
+                }
+            }
+            if at.iter().any(Option::is_none) {
+                out.push(format!("{game:?} {size} {language}: {at:?}"));
             }
         }
         out
