@@ -557,7 +557,11 @@ impl Menu {
         }
         if g == GameId::S4 {
             // (for now: see `Menu::open_showcase`)
-            main.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }));
+            let quiet = |i: Item| match ours {
+                true => Item { sign: Some(Sign::Trial), note: self.t("alpha").into(), ..i },
+                false => Item { sign: Some(Sign::Eye), ..i },
+            };
+            main.extend(self.showcase(Rank::Small).map(quiet));
         }
         // (after a crash the news say so, larger)
         if !ours && !w.report.crashed {
@@ -581,7 +585,7 @@ impl Menu {
         if ours {
             // (the version is always there, and at the end of its line what somebody has to read)
             let of = || Item { id: self.id("which-version"), ..named(this(), &format!("{} {} {}", self.t("name"), w.version, self.t("alpha"))) };
-            let all: Vec<Item> = (!w.version.is_empty()).then(of).into_iter().chain(news.filter(|n| n.rank == Rank::Main)).collect();
+            let all: Vec<Item> = (!w.version.is_empty()).then(of).into_iter().chain(news).collect();
             if !all.is_empty() {
                 p = p.with("news", self.small_items("start-news", all));
             }

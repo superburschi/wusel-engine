@@ -311,21 +311,24 @@ pub fn framed(of: &Stuff, dusk: f32) -> Image {
     Image { w: w as u32, h: h as u32, rgba }
 }
 
-/// The ground at the left of a first page: it goes over into what runs at the right. As wide as 16:9.
-pub fn shade(of: &Stuff) -> Image {
+/// What lies over the match behind a first page: dark below the entries at the left, and nothing of it at the right. As wide
+/// as 16:9.
+pub fn shade() -> Image {
     const W: usize = 960;
-    const H: usize = 540;
-    let mut rgba = Vec::with_capacity(W * H * 4);
-    for y in 0..H {
-        for x in 0..W {
-            let c = of.all[(y % of.h) * of.w + x % of.w];
-            // (all of it below the entries, then slowly less)
-            let t = ((x as f32 / W as f32 - 0.45) / 0.17).clamp(0.0, 1.0);
-            rgba.extend(c.map(|v| v.clamp(0.0, 255.0) as u8));
-            rgba.push(((1.0 - t * t * (3.0 - 2.0 * t)) * 255.0) as u8);
-        }
-    }
-    Image { w: W as u32, h: H as u32, rgba }
+    const H: usize = 8;
+    /// How dark it is where: parts of the width, and how much of the match is covered there.
+    const AT: [(f32, f32); 5] = [(0.0, 0.88), (0.36, 0.84), (0.5, 0.58), (0.64, 0.18), (0.78, 0.0)];
+    let line = (0..W).flat_map(|x| {
+        let x = x as f32 / W as f32;
+        let n = AT.iter().rposition(|a| a.0 <= x).unwrap_or(0);
+        let covered = match AT.get(n + 1) {
+            Some(b) => AT[n].1 + (b.1 - AT[n].1) * (x - AT[n].0) / (b.0 - AT[n].0),
+            None => AT[n].1,
+        };
+        [5, 6, 4, (covered * 255.0) as u8]
+    });
+    let line: Vec<u8> = line.collect();
+    Image { w: W as u32, h: H as u32, rgba: line.repeat(H) }
 }
 
 #[cfg(test)]
