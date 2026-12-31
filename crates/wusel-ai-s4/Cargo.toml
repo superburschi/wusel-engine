@@ -1,0 +1,13 @@
+[package]
+name = "wusel-ai-s4"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A computer player for The Settlers IV that works in departments"
+
+[dependencies]
+bincode = "1"
+serde = { version = "1", features = ["derive"] }
+wusel-game = { path = "../wusel-game" }
+wusel-match = { path = "../wusel-match" }
+
