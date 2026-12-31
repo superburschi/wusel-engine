@@ -62,6 +62,8 @@ impl Skin for Usual {
             "house" => return Some(house(page, room)),
             "saving" => return Some(saving(page, room)),
             STANDING => return Some(standing(page, room)),
+            TYPING => return Some(typing(page, room)),
+            VOTING => return Some(voting(page, room)),
             TIMELINE => return Some(crate::land::arrange(page, room, timeline_theme())),
             // (a look may have a place for it among its other pages)
             "help" if self.0.builds(page) => {}
@@ -97,7 +99,7 @@ impl Skin for Usual {
     }
 
     fn backdrop(&self, page: &Page) -> Backdrop {
-        if ["land", TIMELINE, "choosing", "saving", STANDING, HELPING, crate::menu::BESIDE].contains(&&*page.kind) {
+        if ["land", TIMELINE, "choosing", "saving", STANDING, HELPING, TYPING, VOTING, crate::menu::BESIDE].contains(&&*page.kind) {
             return Backdrop::Clear;
         }
         if &*page.kind == choice::KIND {
@@ -1526,6 +1528,65 @@ fn standing(page: &Page, room: &Room) -> Node {
     let (x, y) = page.spot.unwrap_or((0.5, 0.5));
     let window = column(kids).gap(8.0).plate(Plate::Panel).width(Len::Units(w)).height(Len::Units(h)).id(WINDOW).anchor(x, y);
     column(vec![space().height(Len::Units(CLOCK)), stack(vec![window]).fill()]).gap(0.0).fill()
+}
+
+/// The kind of what can be typed into the chat of a match.
+pub(crate) const TYPING: &str = "typing";
+
+/// Two columns in a window over the match, as high as they need; the way back stands at the lower left.
+fn typing(page: &Page, room: &Room) -> Node {
+    let line = |i: &Item| {
+        let mut words = vec![note(&i.note).lines(2).roomy()];
+        if !i.badge.is_empty() {
+            words.push(note(&i.badge));
+        }
+        let kids = vec![label(&i.name).tone(Tone::Accent).width(Len::Units(170.0)), column(words).gap(0.0).wide()];
+        press(i.id, row(kids).gap(12.0).align(Align::Center, Align::Start)).plate(Plate::Row)
+    };
+    let group = |slot: &str, over: &str| {
+        let Some(Body::Items(l)) = page.part(slot) else { return None };
+        let title = if let Some(Body::Story { title, .. }) = page.part(over) { &title[..] } else { "" };
+        let all = std::iter::once(note(title)).chain(l.items.iter().map(line)).collect();
+        Some(Node { id: l.id, ..column(all) }.gap(4.0).wide())
+    };
+    let groups: Vec<Node> = [("main", "always"), ("cheats", "with-cheats")].into_iter().filter_map(|(s, o)| group(s, o)).collect();
+    let wide = (room.w - 40.0).min(if groups.len() > 1 { 1280.0 } else { 760.0 });
+    let columns = if wide < 1000.0 { column(groups).gap(14.0) } else { row(groups).gap(28.0).align(Align::Start, Align::Start) };
+    let back = button(&Item::new(BACK, page.back.as_deref().unwrap_or_default()), true).key(Action::Back).least(200.0, 0.0);
+    let kids = vec![
+        label(&page.title).role(Role::Head),
+        note(&page.note).lines(2),
+        scroll(page.id.at(1), columns).height(Len::Fit),
+        row(vec![back, space().wide()]).wide(),
+    ];
+    let window = column(kids).gap(10.0).plate(Plate::Sheet).width(Len::Units(wide)).most(wide, room.h - 40.0);
+    column(vec![window]).align(Align::Center, Align::Center).fill()
+}
+
+/// The kind of the question whether everybody wants cheats.
+pub(crate) const VOTING: &str = "voting";
+
+/// A small window: no at the left, yes at the right, and between them how long there is.
+fn voting(page: &Page, room: &Room) -> Node {
+    let mut kids = vec![label(&page.title).role(Role::Head).lines(3), note(&page.note).lines(4)];
+    if let Some(Body::People(p)) = page.part("people") {
+        let one = |r: &Person| {
+            let cells = r.cells.iter().map(|c| match c {
+                Cell::Name(n) => label(n).wide(),
+                c => skin::cell(c, 1, None),
+            });
+            row(cells.collect()).gap(12.0).align(Align::Center, Align::Start)
+        };
+        kids.push(scroll(page.id.at(1), column(p.rows.iter().map(one).collect()).gap(4.0)).height(Len::Fit));
+    }
+    let items = if let Some(Body::Items(l)) = page.part("foot") { &l.items[..] } else { &[] };
+    let left = if let Some(Body::Story { text, .. }) = page.part("news") { note(text) } else { space() };
+    if let [no, yes] = items {
+        kids.push(row(vec![button(no, true).key(Action::Back).least(170.0, 0.0), left.centered().wide(), button(yes, true).least(170.0, 0.0)]).gap(12.0).align(Align::Center, Align::Start).wide());
+    }
+    let wide = (room.w - 40.0).min(720.0);
+    let window = column(kids).gap(10.0).plate(Plate::Sheet).width(Len::Units(wide)).most(wide, room.h - 40.0);
+    column(vec![window]).align(Align::Center, Align::Center).fill()
 }
 
 /// The savegames of a match, over it.

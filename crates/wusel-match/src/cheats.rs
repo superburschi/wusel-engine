@@ -59,6 +59,16 @@ pub enum Trick {
     /// Houses, people, goods or land for any player, by hand ([`crate::sandbox`]). As the only game
     /// of the match counts places, with several games as Settlers IV does.
     Change { player: u8, at: [u16; 2], change: Change },
+    /// This computer player of Settlers IV is gone, with all it has.
+    Remove { player: u8 },
+    /// It does nothing, or goes on.
+    Idle { player: u8, on: bool },
+    /// All of them attack this player, whatever they think of it.
+    AttackMe,
+    /// This player wants cheats in a match with others: everybody is asked ([`crate::accord`]).
+    Ask,
+    /// What this player says to that.
+    Agree(bool),
 }
 
 /// What a match knows of them.
@@ -124,6 +134,12 @@ impl Match {
         self.tell_cheats();
     }
 
+    /// They are off for everybody; that somebody has used them stays.
+    pub(crate) fn forget_cheats(&mut self) {
+        (self.cheats.on, self.cheats.sight) = (Players::default(), Players::default());
+        self.tell_cheats();
+    }
+
     /// These had the debug view already when the match was arranged.
     pub(crate) fn mark(&mut self, players: impl IntoIterator<Item = u8>) {
         for p in players {
@@ -175,6 +191,8 @@ impl Match {
             }
             // (see `take_cheats`)
             Trick::Turned => {}
+            // (see `accord`)
+            Trick::Ask | Trick::Agree(_) => {}
             Trick::Sight(true) => _ = self.cheats.sight.insert(player),
             Trick::Sight(false) => _ = self.cheats.sight.remove(player),
             Trick::Win => self.let_win(player),
@@ -189,6 +207,29 @@ impl Match {
             Trick::Change { player, at, change } => {
                 if !self.change(*player, *at, *change) {
                     log::debug!("that is not possible");
+                }
+            }
+            // (people are nobody's to remove)
+            Trick::Remove { player } => {
+                if self.computer(*player).is_some()
+                    && let Some(g) = self.s4_mut()
+                {
+                    g.vanish(*player);
+                }
+            }
+            Trick::Idle { player, on } => {
+                if self.computer(*player).is_some()
+                    && let Some(g) = self.s4_mut()
+                {
+                    g.rest_computer(*player, *on);
+                }
+            }
+            Trick::AttackMe => {
+                let all: Vec<u8> = (1..=self.players()).filter(|p| self.computer(*p).is_some() && !self.are_allies(player, *p)).collect();
+                if let Some(g) = self.s4_mut() {
+                    for p in all {
+                        g.apply(0, &crate::S4Command::AiAttack { player: p, target: player, squads: u8::MAX });
+                    }
                 }
             }
             Trick::Headquarters { at } => {

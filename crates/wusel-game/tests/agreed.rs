@@ -625,6 +625,69 @@ fn whoever_gives_up_leaves_what_was_agreed() {
     }
 }
 
+/// Whatever was agreed: whoever gives up for good has no house and no land any more, and his people
+/// stay and do nothing, not even fight. A saved match goes on in the same way.
+#[test]
+fn whoever_falls_leaves_his_people_standing() {
+    for (tribes, given_up) in [([0u8, 1, 2], 0), ([4, 0, 1], 2), ([3, 0, 1], TOWN_RESTS)] {
+        let Some(mut g) = free_game(&tribes, &[1, 1, 2], 1, Agreed { given_up, ..Agreed::default() }) else { return };
+        run(&mut g, 300);
+        let at = open_cell(&g, g.players[0].start);
+        let to = open_cell(&g, at.offset(20, 0));
+        let own_men: Vec<Id> = (0..5).map(|_| spawn(&mut g, 1, SWORDSMAN, at)).collect();
+        g.step(&[(1, Command::MoveUnits { player: 1, ids: own_men.clone(), to, flags: 0 })]);
+        run(&mut g, 20);
+        let others = [own(&g, 2), own(&g, 3)];
+        // nobody can do it for him
+        g.step(&[(2, Command::Fall { player: 1 }), (3, Command::Vanish { player: 1 })]);
+        assert!(!g.defeated(1));
+        g.script.outbox.clear();
+        g.step(&[(1, Command::Fall { player: 1 })]);
+        assert!(g.gave_up(1) && g.defeated(1) && g.stands(1) && !g.defeated(2) && !g.defeated(3));
+        assert!(g.script.outbox.iter().any(|o| matches!(o, ScriptOutput::PlayerLost(1))), "everybody is told");
+        run(&mut g, 200);
+        let after = own(&g, 1);
+        assert_eq!((after.0, after.2), (0, 0), "{tribes:?}: no house and no land");
+        assert!(after.1 >= 5, "{tribes:?}: the people stay");
+        let stand = |g: &Game| own_men.iter().map(|&id| g.entities.get(id).filter(|e| e.alive).map(|e| e.pos)).collect::<Vec<_>>();
+        let there = stand(&g);
+        // an enemy beside them: they do not even look
+        let beside = there[0].unwrap();
+        let foe = spawn(&mut g, 3, SWORDSMAN, beside);
+        assert!(g.valid_target(1, wusel_game::military::Class::S, foe).is_none());
+        let health = |g: &Game| own_men.iter().map(|&id| g.entities.get(id).filter(|e| e.alive).map_or(0, |e| e.health)).sum::<i32>();
+        let before = health(&g);
+        let mut saved: Game = bincode::deserialize(&bincode::serialize(&g).unwrap()).unwrap();
+        saved.rebuild_derived(rules());
+        g.step(&[(1, Command::MoveUnits { player: 1, ids: own_men.clone(), to, flags: 0 })]);
+        saved.step(&[]);
+        run(&mut g, 300);
+        run(&mut saved, 300);
+        assert_eq!(saved.state_hash(), g.state_hash(), "{tribes:?}");
+        let now = stand(&g);
+        // (whoever passes pushes them aside, as everybody who stands about)
+        assert!(now.iter().zip(&there).all(|(a, b)| a.zip(*b).is_none_or(|(a, b)| a.dist(b) <= 4)), "{tribes:?}: {there:?} {now:?}");
+        assert!(health(&g) < before, "{tribes:?}: the enemy gets at them, they do not dodge him for ever");
+        assert!(own(&g, 2).0 >= others[0].0 && own(&g, 3).0 >= others[1].0, "the others have what they had");
+        // and then nothing is left at all
+        g.step(&[(1, Command::Vanish { player: 1 })]);
+        run(&mut g, 60);
+        assert_eq!(own(&g, 1), (0, 0, 0), "{tribes:?}");
+    }
+}
+
+/// Also at once, and that is giving up, too.
+#[test]
+fn whoever_vanishes_has_lost() {
+    let Some(mut g) = free_game(&[0, 1, 2], &[1, 1, 2], 1, Agreed::default()) else { return };
+    run(&mut g, 300);
+    g.step(&[(1, Command::Vanish { player: 1 })]);
+    assert!(g.gave_up(1) && g.defeated(1));
+    run(&mut g, 60);
+    assert_eq!(own(&g, 1), (0, 0, 0));
+    assert!(own(&g, 2).0 > 0 && own(&g, 3).0 > 0);
+}
+
 // ---- the towns of beaten players ----
 
 fn houses(g: &Game, player: u8) -> Vec<(Id, &Building)> {

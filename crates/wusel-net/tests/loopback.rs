@@ -1030,6 +1030,153 @@ fn a_beaten_town_rests_everywhere() {
     assert_eq!(play(start, &orders), play(Match::from_bytes(&kept, &book).unwrap(), &again));
 }
 
+/// Somebody gives up for good, and later has nothing left: the same on every machine, in the replay, and
+/// in a savegame from between. Nobody can do that to somebody else.
+#[test]
+fn whoever_falls_is_the_same_everywhere() {
+    use wusel_match::{Order, Rulebook};
+    let Some(d) = install::find() else { return };
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
+    let game = Game::from_map(&map, rules()).unwrap();
+    let start: Match = game.clone().into();
+    let hub = Hub::new(60);
+    let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, game, 1, vec![2]);
+    hub.borrow_mut().join(1, 2);
+    let mut guest = GuestSession::new(Endpoint { id: 2, hub: hub.clone() }, 1, "test", rules());
+    let mut acc = 0.0;
+    let tick_ms = host.game.beat().length();
+    for ms in (0..60_000).step_by(10) {
+        hub.borrow_mut().advance(10);
+        host.poll();
+        guest.poll();
+        acc += 10.0;
+        while acc >= tick_ms && host.can_tick() {
+            acc -= tick_ms;
+            host.tick();
+        }
+        while guest.try_tick() {}
+        match ms {
+            5_000 => guest.command(Command::Fall { player: 1 }),
+            8_000 => guest.command(Command::Vanish { player: 1 }),
+            20_000 => guest.command(Command::Fall { player: 2 }),
+            40_000 => guest.command(Command::Vanish { player: 2 }),
+            _ => {}
+        }
+        if ms == 30_000 {
+            let g = host.game.s4().unwrap();
+            assert!(g.stands(2) && g.defeated(2) && !g.stands(1) && !g.defeated(1));
+            assert!(g.world.owner.iter().all(|o| *o != 2) && g.entities.iter().any(|e| e.alive && e.owner == 2));
+        }
+    }
+    for _ in 0..100 {
+        hub.borrow_mut().advance(10);
+        host.poll();
+        guest.poll();
+        while guest.try_tick() {}
+    }
+    while host.game.tick() < guest.game.as_ref().unwrap().tick() {
+        host.tick();
+    }
+    assert_eq!(host.desyncs, 0);
+    assert_eq!(guest.game.as_ref().unwrap().state_hash(), host.game.state_hash());
+    assert!(!host.game.s4().unwrap().entities.iter().any(|e| e.alive && e.owner == 2), "nothing is left");
+
+    // the replay, with the orders as its file has them, and a savegame between the two
+    let book = Rulebook { s4: Some(rules()), ..Rulebook::default() };
+    let kept: Vec<(u8, Order)> = vec![(2, Order::S4(Command::Fall { player: 2 })), (2, Order::S4(Command::Vanish { player: 2 }))];
+    let again: Vec<(u8, Order)> = bincode::deserialize(&bincode::serialize(&kept).unwrap()).unwrap();
+    let play = |mut m: Match, orders: &[(u8, Order)], saves: bool| {
+        for t in 0..1200 {
+            m.step(match t {
+                300 => &orders[..1],
+                700 => &orders[1..],
+                _ => &[],
+            });
+            if saves && t == 500 {
+                m = Match::from_bytes(&m.to_bytes(), &book).unwrap();
+                assert!(m.s4().unwrap().stands(2));
+            }
+        }
+        m.state_hash()
+    };
+    let usual = play(start.clone(), &kept, false);
+    assert_eq!(play(start.clone(), &again, false), usual);
+    assert_eq!(play(start, &again, true), usual);
+}
+
+/// Cheats that people agree on while they play: on every machine in the same tick, and in the replay.
+#[test]
+fn people_agree_on_cheats_everywhere() {
+    use wusel_match::{Order, Rulebook, cheats::Trick};
+    let Some(d) = install::find() else { return };
+    let map = MapFile::open(&d.join("Map/Multiplayer/SixPack.map")).unwrap();
+    let mut start: Match = Game::from_map(&map, rules()).unwrap().into();
+    start.play_alone(false);
+    // (nobody but the two of them)
+    for p in 3..=start.players() {
+        let ai = wusel_match::ai::stand_in(start.tribe(p));
+        start.set_computer(p, ai);
+    }
+    let hub = Hub::new(60);
+    let mut host = Host::new(Endpoint { id: 1, hub: hub.clone() }, start.clone(), 1, vec![2]);
+    hub.borrow_mut().join(1, 2);
+    let mut guest = GuestSession::new(Endpoint { id: 2, hub: hub.clone() }, 1, "test", rules());
+    let (mut acc, tick_ms) = (0.0, host.game.beat().length());
+    let cheat = Order::Cheat;
+    for ms in (0..40_000).step_by(10) {
+        hub.borrow_mut().advance(10);
+        host.poll();
+        guest.poll();
+        acc += 10.0;
+        while acc >= tick_ms && host.can_tick() {
+            acc -= tick_ms;
+            host.tick();
+        }
+        while guest.try_tick() {}
+        match ms {
+            3_000 => guest.command(cheat(Trick::Switch(true))),
+            5_000 => guest.command(cheat(Trick::Ask)),
+            8_000 => assert!(!host.game.cheats().used() && host.game.asked_for_cheats().is_some_and(|a| a.by == 2)),
+            10_000 => host.command(cheat(Trick::Agree(true))),
+            13_000 => guest.command(cheat(Trick::Switch(true))),
+            15_000 => guest.command(cheat(Trick::Sight(true))),
+            _ => {}
+        }
+    }
+    for _ in 0..100 {
+        hub.borrow_mut().advance(10);
+        host.poll();
+        guest.poll();
+        while guest.try_tick() {}
+    }
+    while host.game.tick() < guest.game.as_ref().unwrap().tick() {
+        host.tick();
+    }
+    let there = guest.game.as_ref().unwrap();
+    assert_eq!((host.desyncs, there.state_hash()), (0, host.game.state_hash()));
+    for c in [host.game.cheats(), there.cheats()] {
+        assert!(c.is_rule() && c.used() && c.sees_all(2) && !c.on(1));
+    }
+
+    let book = Rulebook { s4: Some(rules()), ..Rulebook::default() };
+    let play = |mut m: Match, saves: bool| {
+        for t in 0..600 {
+            m.step(&match t {
+                100 => vec![(2, cheat(Trick::Ask))],
+                300 => vec![(1, cheat(Trick::Agree(true)))],
+                400 => vec![(1, cheat(Trick::Switch(true)))],
+                _ => Vec::new(),
+            });
+            if saves && (t == 200 || t == 350) {
+                m = Match::from_bytes(&m.to_bytes(), &book).unwrap();
+            }
+        }
+        assert!(m.cheats().on(1) && m.cheats_by_accord());
+        m.state_hash()
+    };
+    assert_eq!(play(start.clone(), true), play(start, false));
+}
+
 /// Twelve people with a tribe each, more than the original's eight.
 #[test]
 fn twelve_people() {

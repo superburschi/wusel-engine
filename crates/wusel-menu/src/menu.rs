@@ -77,15 +77,15 @@ pub struct Menu {
 }
 
 /// All kinds of pages.
-pub const KINDS: [&str; 61] = [
+pub const KINDS: [&str; 63] = [
     "start", "extras", "games", "campaigns", "campaign", "briefing", "free", "match-rules", "starts", "repeat", "modes", "maps", "library", "generator", "map-key", "symmetry", "online", "ranked", "saves", "saving", "replays",
     "options", "topic", "first-day", "places", "cleanup", "preset", "presets", "numbers", "compare", "balance", "chains", "controls", "files", "people", "editor", "new-map", "honours", "credits",
     "news", "welcome", "loading", "result", "minds", "mind", "duel", "help", "plans", "my-starts", "sources", "own-copies", "edition", "setup", "players", "report", "book", "update",
-    "landscape", "account", "profile", "bought",
+    "landscape", "account", "profile", "bought", "commands", "vote",
 ];
 
 /// Nobody comes back to these.
-const PASSING: [&str; 6] = ["loading", "welcome", "setup", "update", "bought", "landscape"];
+const PASSING: [&str; 7] = ["loading", "welcome", "setup", "update", "bought", "landscape", "vote"];
 
 /// The page below what stands beside a window of a match ([`Menu::open_house`]): nothing is on it.
 pub const BESIDE: &str = "beside";
@@ -700,6 +700,8 @@ impl Menu {
             "plans" => self.plans(),
             "my-starts" => self.my_starts(),
             "players" => self.players(),
+            "commands" => self.commands(),
+            "vote" => self.vote(),
             "report" => self.report(),
             "profile" => self.profile(),
             _ => self.insert.as_ref().map_or_else(Page::default, |i| i.page(&self.world, &self.say)),
@@ -726,6 +728,8 @@ impl Menu {
             // (over a match it is a window, and the match stays in sight around it)
             "help" if self.world.lookup.is_some() => crate::usual::HELPING,
             "result" if self.is_window() => crate::usual::STANDING,
+            "commands" => crate::usual::TYPING,
+            "vote" => crate::usual::VOTING,
             _ => kind,
         };
         let p = self.with_lists(p);
@@ -1224,6 +1228,8 @@ impl Menu {
             "plans" => self.on_plans(ui, e, name),
             "my-starts" => self.on_my_starts(ui, e, name),
             "players" => self.on_players(ui, e, name),
+            "commands" => self.on_commands(e, name),
+            "vote" => self.on_vote(e, name),
             "report" => self.on_report(ui, e, name),
             "editor" | "new-map" => self.on_editor(ui, e, name),
             _ => self.on_rest(ui, e, name),

@@ -140,6 +140,10 @@ pub enum Act {
     Cheats(bool),
     /// And whether they want its land in 3D.
     Solid(bool),
+    /// What they say to cheats in the match below.
+    Vote(bool),
+    /// This stands in the line of its chat then.
+    Type(String),
     /// Save the match below under this name.
     SaveMatch(String),
     /// What somebody says who was about to leave it.
@@ -970,6 +974,21 @@ impl Home {
                 self.menu.world.bare = true;
                 self.menu.refresh(&mut self.ui);
                 self.menu.ask_cheats(&mut self.ui);
+            }
+            over::Goal::Commands(all) => {
+                self.menu.world.commands = all;
+                self.menu.refresh(&mut self.ui);
+                self.open("commands");
+            }
+            over::Goal::Vote(vote) => {
+                self.menu.world.vote = Some(vote);
+                self.menu.refresh(&mut self.ui);
+                self.open("vote");
+            }
+            over::Goal::Falls { all } => {
+                self.menu.world.bare = true;
+                self.menu.refresh(&mut self.ui);
+                self.menu.ask_fall(&mut self.ui, all);
             }
             over::Goal::PlayOn => {
                 self.menu.world.bare = true;

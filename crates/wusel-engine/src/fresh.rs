@@ -8,7 +8,8 @@
 //! ([`begin`]) before anything has read a file.
 //!
 //! A release that changes much begins like that for everybody, once ([`ROUND`]): whoever has played before agrees to it on
-//! the first page, and keeps their language and where their games are.
+//! the first page, and keeps their language and where their games are, nothing else of the settings: what is asked at the first
+//! start is asked again.
 //!
 //! `--clean`: a start as on the first day that leaves all of this alone ([`clean`]).
 
@@ -26,7 +27,7 @@ const CONTENTS: &str = "contents.json";
 const FOLDER: &str = "before-reset-";
 /// Counted up in a release that everybody is to begin with new settings. How many of them somebody has been through stands in
 /// a file of its own ([`MARK`]): the settings go, and older ones can come back.
-const ROUND: u32 = 1;
+const ROUND: u32 = 2;
 const MARK: &str = "fresh-start";
 /// Set while the program runs with `--clean`, also for those it starts.
 const CLEAN: &str = "WUSEL_CLEAN";
@@ -400,18 +401,40 @@ mod tests {
     fn a_new_release_asks_once() {
         let d = temporary("once");
         let homes = furnished(&d);
-        let before = "language = 1\nscroll_speed = 9\nfolder_s4 = /games/IV\ntest_versions = 1\ngraphics = gl\nfirst_launch_done = 1\n";
-        std::fs::write(homes.own.join("settings.cfg"), before).unwrap();
+        // a folder with the game, one with another game than it says, one that is gone, and a second copy of a game
+        for (folder, file) in [("IV", "Gfx/2.gfx"), ("IV", "Map/x"), ("I", "loca/SPAE.PA")] {
+            std::fs::create_dir_all(d.join("games").join(folder).join(file).parent().unwrap()).unwrap();
+            std::fs::write(d.join("games").join(folder).join(file), "").unwrap();
+        }
+        let game = |name: &str| d.join("games").join(name).display().to_string();
+        let folders = [("s4", "IV"), ("s2", "I"), ("s3", "III"), ("also-1", "I"), ("also-2", "away")].map(|(tag, name)| format!("folder_{tag} = {}\n", game(name)));
+        // as 0.5.5294 wrote it, with something that nobody here knows
+        let before = [
+            "# Wusel Engine settings\nlanguage = 1\nfx_volume = 30\nscroll_speed = 9\n",
+            &folders.concat(),
+            "last_map = /maps/a.map\npreset = mine\ncampaign_preset = 0\noriginal = s4\ntest_versions = 1\nauto_updates = off\ngraphics = gl\ngraphics_failed = first\n",
+            "crash_reports = 0\nonline_service = 0\nfirst_launch_done = 1\nlast_seen_version = 0.5.5294\nown_menu = original\nsomething_new = 7\n",
+        ]
+        .concat();
+        std::fs::write(homes.own.join("settings.cfg"), &before).unwrap();
         assert_eq!((rounds(&homes.own, false), rounds(&homes.own, true)), (0, ROUND), "a script is not asked");
+        std::fs::write(homes.own.join(MARK), "1").unwrap();
+        assert!(rounds(&homes.own, false) < ROUND, "whoever was asked for an earlier release");
         homes.carry_out(&Order::Once, 1_000_000).unwrap();
         assert_eq!(rounds(&homes.own, false), ROUND);
-        // who they are, where their games lie and what this computer needs stays, and nothing else of the settings
+        // their language and where their games lie stays, and nothing else of the settings
         let now = std::fs::read_to_string(homes.own.join("settings.cfg")).unwrap();
-        assert_eq!(now, format!("language = 1\nfolder_s4 = /games/IV\ntest_versions = 1\ngraphics = gl\npreset = {}\n", options::FIRST));
+        assert_eq!(now, format!("language = 1\nfolder_s4 = {}\nfolder_also-1 = {}\npreset = {}\n", game("IV"), game("I"), options::FIRST));
+        let new = crate::settings::Settings::parse(&now);
+        assert!(!new.first_launch_done && !new.test_versions && new.graphics.is_empty() && new.own.is_empty(), "the first start comes again");
+
         for kept in ["own/player-id", "own/presets/castle.json", "own/replays/a.wrep", "own/maps/my.wmap", "accounts/7/saves/one.wsave", "accounts/7/progress.json", "accounts/7/library/map/7/entry.json"] {
             assert!(d.join(kept).is_file(), "{kept}");
         }
-        assert!(!homes.own.join("controls.txt").exists() && !homes.player.join("options.cfg").exists());
+        // (what is remembered has the pages of the first setup that somebody has been through, and the games they have confirmed)
+        for gone in [homes.own.join("controls.txt"), homes.own.join("remembered.json"), homes.own.join("presets/changed-vanilla.json"), homes.player.join("options.cfg")] {
+            assert!(!gone.exists(), "{}", gone.display());
+        }
         // the old ones can come back, and even then nobody is asked again
         let name = earlier_in(&homes.own)[0].folder.clone();
         homes.carry_out(&Order::Back(name), 1_000_100).unwrap();
