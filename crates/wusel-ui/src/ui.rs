@@ -286,6 +286,8 @@ struct Edit {
     caret: usize,
     /// The text is marked from here to the caret: the next letter takes its place.
     from: usize,
+    /// How far the text was moved when it was painted last (`paint::Written::moved`).
+    moved: f32,
     before: String,
     most: usize,
     secret: bool,
@@ -2216,7 +2218,7 @@ impl Ui {
             },
             (Kind::Slider { unit, .. }, Part::Number) if !unit.is_empty() => return self.begin(l, seat, s.id, false, false),
             (Kind::Slider { .. } | Kind::Plot(_) | Kind::Chart(_), _) => return,
-            (Kind::Field { .. }, _) => return self.begin(l, seat, s.id, part == Part::Board && self.has_pads, true),
+            (Kind::Field { .. }, _) => return self.begin(l, seat, s.id, part == Part::Board && self.has_sign(seat), true),
             _ => What::Press,
         };
         let change = !matches!(what, What::Press);
@@ -2636,7 +2638,7 @@ impl Ui {
                 self.slide(l, seat, s, x);
             }
             let twice = self.seats[seat].pressed.replace((s.id, self.now)).is_some_and(|(id, when)| id == s.id && self.now - when < TWICE);
-            let written = part == Part::Whole || part == Part::Board && !self.has_pads;
+            let written = part == Part::Whole || part == Part::Board && !self.has_sign(seat);
             if written && !off && !self.seats[seat].finger && let Some(to) = self.letter_at(l, seat, s.id) {
                 if let Some(e) = &mut self.seats[seat].edit {
                     e.go(to);
@@ -2862,6 +2864,7 @@ impl Ui {
             id: field,
             caret: chars.len(),
             from: if whole && marks { 0 } else { chars.len() },
+            moved: 0.0,
             before: text.to_string(),
             text: chars,
             most,
@@ -2900,6 +2903,11 @@ impl Ui {
         } else {
             self.open_sheet(id, source, Some(seat), Place::Bottom);
         }
+    }
+
+    /// Whether a field this person types in has a sign for the keyboard on the screen.
+    fn has_sign(&self, seat: usize) -> bool {
+        self.has_pads || self.seats[seat].mode == Mode::Touch
     }
 
     /// The letter of the text somebody types that they point at; `None`: they type in another field, or in none.
@@ -3728,7 +3736,7 @@ impl Ui {
             if let Some(e) = &s.edit {
                 let text: String = e.text.iter().collect();
                 let marked = e.number.as_ref().is_some_and(|n| n.marked);
-                let one = |id| Typed { seat: n, id, text: text.clone(), caret: e.caret, board: e.board, marked, from: e.from, sign: !e.board && (self.has_pads || s.mode == Mode::Touch) };
+                let one = |id| Typed { seat: n, id, text: text.clone(), caret: e.caret, board: e.board, marked, from: e.from, sign: !e.board && self.has_sign(n), moved: e.moved };
                 if e.page == self.layers[l].id {
                     typed.push(one(e.id));
                 }
@@ -3783,6 +3791,11 @@ impl Ui {
         p.run(&mut tree);
         let (list, again, texts, unexplained, ringed, written) = (p.out, p.again, p.texts, p.unexplained, p.ringed, p.written);
         let layer = &mut self.layers[l];
+        for e in self.seats.iter_mut().filter_map(|s| s.edit.as_mut()).filter(|e| e.page == layer.id) {
+            if let Some(w) = written.iter().find(|w| w.id == e.id) {
+                e.moved = w.moved;
+            }
+        }
         layer.written = written;
         layer.ringed = ringed;
         layer.unexplained = unexplained || !tree.items.iter().any(|i| matches!(i.node.kind, Kind::Explain { .. }));
