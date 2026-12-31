@@ -383,7 +383,7 @@ fn figure(kind: &str) -> Option<(&'static str, f32, f32)> {
 fn start(page: &Page, room: &Room, theme: &Theme) -> Node {
     let mut b = Ground::new(room, (0.0, 0.0));
     let (z, w, h) = (b.z, b.w, b.h);
-    let s = Start::of(page);
+    let s = Start::both(page);
     b.stretched("iii.colour", 0.0, 0.0, w, h);
     let high = (32.0 * z).max(room.finger).max(50.0);
     let gap = (8.0 * z).clamp(6.0, 14.0);
@@ -395,7 +395,8 @@ fn start(page: &Page, room: &Room, theme: &Theme) -> Node {
     let broad = s.broad((172.0 * z).max(290.0), 1.1, theme).min(room.w - left - edge);
     let most = room.w - left - edge;
     let dress = |_: &Item, n: Node| n.look("entry");
-    let (list, wide, needed) = s.entries(page.id.at(1), (broad, high), (gap, 20.0 * z), (most, to - from), theme, dress);
+    let entries = |s: &Start| s.entries(page.id.at(1), (broad, high), (gap, 20.0 * z), (most, to - from), theme, dress);
+    let (list, wide, needed) = entries(&s);
     // the helmets stay as long as they have room beside the entries
     let after = (left + wide - b.x) / z + 16.0;
     let at = (296.0 + 0.62 * more).max(after);
@@ -421,7 +422,14 @@ fn start(page: &Page, room: &Room, theme: &Theme) -> Node {
     let line = high.max(64.0);
     let news = if s.news.is_some() { line + gap } else { 0.0 };
     let below = needed + news <= to - from;
-    let top = from.max((room.h - needed - if below { news } else { 0.0 }) / 2.0);
+    let top = match s.leader(page) {
+        Some(first) => {
+            let (needed, news) = (entries(first).2, if first.news.is_some() { line + gap } else { 0.0 });
+            from.max((room.h - needed - if needed + news <= to - from { news } else { 0.0 }) / 2.0)
+        }
+        None => from.max((room.h - needed - if below { news } else { 0.0 }) / 2.0),
+    };
+    let top = top.min((to - needed).max(from));
     b.stage.put(list, left, top, wide, needed);
     if let Some(i) = s.news {
         let n = board::acts(i, press(i.id, label(&i.name).lines(1)).look("version"));

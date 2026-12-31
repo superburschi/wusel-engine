@@ -1085,6 +1085,12 @@ pub fn untidy(game: GameId) -> World {
     w
 }
 
+/// It says that the menu of the game is ours for it, or that made of its pictures.
+pub fn drawn(mut w: World, ours: bool) -> World {
+    w.options.push(option("menus_drawn", "optcat-picture", OptKind::Switch, None, ours.into()));
+    w
+}
+
 /// What somebody sets in every match of Settlers IV.
 pub fn start(n: usize, name: &str, peoples: &[&str]) -> MyStart {
     let told = [

@@ -35,7 +35,7 @@ fn world(name: &str, game: GameId) -> World {
         "untidy" => sample::untidy(game),
         _ => sample::original(game),
     };
-    World { only: Some(game), ..world }
+    sample::drawn(World { only: Some(game), ..world }, desk::drawn())
 }
 
 fn kinds(world: &str) -> Vec<&'static str> {
@@ -206,7 +206,8 @@ fn a_phone_shows_every_way_into_a_match() {
             // (the card of the last match stands beside all of them)
             let above = l.items[..small].iter().filter(|i| at(i).x < right);
             let end = above.map(|i| at(i).y + at(i).h).fold(0.0, f32::max);
-            let next = l.items[small..].iter().map(|i| at(i).y).fold(f32::MAX, f32::min);
+            // (what is tried out for now stands at the upper edge, beside the version)
+            let next = l.items[small..].iter().filter(|i| i.sign != Some(wusel_ui::node::Sign::Trial)).map(|i| at(i).y).fold(f32::MAX, f32::min);
             if end > next {
                 wrong.push(format!("{game:?} {language}, last match {last}, others {others}: {end} > {next}"));
             }

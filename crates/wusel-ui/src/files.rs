@@ -96,7 +96,7 @@ pub fn behind(skin: &dyn Skin, page: &Page, screen: &Screen, hour: f32) -> Vec<(
             let n = s.choose(&room).unwrap_or_else(|| s.nearest(room.screen));
             s.layouts.get(n).map(|l| l.files(dusk(hour)).into_iter().map(String::from).collect()).unwrap_or_default()
         }
-        Backdrop::Live | Backdrop::Clear => Vec::new(),
+        Backdrop::Live | Backdrop::Clear | Backdrop::Over(_) => Vec::new(),
     };
     names.extend(skin.first(page, &room));
     if names.is_empty() {

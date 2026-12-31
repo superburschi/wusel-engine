@@ -9,11 +9,12 @@ use super::{
     shelf::is_strict,
 };
 use crate::{menu::Menu, out::Out, words::plain, world::*};
+use std::rc::Rc;
 use wusel_catalog::campaigns::Kind;
 use wusel_input::action::Action;
 use wusel_match::GameId;
 use wusel_ui::{
-    node::Sign,
+    node::{Id, Sign},
     page::*,
     ui::{Event, Ui, What},
 };
@@ -76,6 +77,16 @@ const TIDY: Entries = &[
     ("online", "original-multi"),
     ("continue", "continue"),
     ("saves", "load-short"),
+];
+
+/// The same in our menu for a game: each has its place, which stays empty in a game without it, so that nothing moves from one
+/// game to another. The last match stands beside them where there is room.
+const PLACES: Entries = &[
+    ("tutorial", "lessons"),
+    ("single", "original-alone"),
+    ("online", "original-multi"),
+    ("saves", "load-short"),
+    ("continue", "continue"),
 ];
 
 /// Their signs. (A house: one learns to build. The flag is that of the report below them.)
@@ -368,6 +379,11 @@ impl Menu {
         self.world.only == Some(GameId::S4) || self.switched("menus_tidy").unwrap_or(true)
     }
 
+    /// The menu of the game is ours for it, and not made of its own pictures (as long as nobody can say).
+    pub(crate) fn is_drawn(&self) -> bool {
+        self.switched("menus_drawn").unwrap_or(false)
+    }
+
     /// Whether a switch of the options is on; `None`: there is none.
     pub(crate) fn switched(&self, key: &str) -> Option<bool> {
         self.world.options.iter().find(|o| o.key == key).map(|o| o.value != 0)
@@ -416,14 +432,29 @@ impl Menu {
 
     /// The start page of the menu of one game.
     pub(crate) fn start_of(&self, g: GameId) -> Page {
+        // (the menu that Settlers IV had has no page behind its first one that looks like it)
+        let two = self.tidy() && (g != GameId::S4 || self.is_drawn());
+        self.like_the_other(two, |single| self.start_of_as(g, single))
+    }
+
+    /// The first page or the one behind "Single player" (`make(true)`), each with the other one beside it ([`Page::alike`])
+    /// if there are `two` of them.
+    fn like_the_other(&self, two: bool, make: impl Fn(bool) -> Page) -> Page {
+        let single = self.at.single;
+        let mut p = make(single);
+        p.alike = two.then(|| Alike { page: Rc::new(make(!single)), leads: single });
+        p
+    }
+
+    fn start_of_as(&self, g: GameId, single: bool) -> Page {
         let (w, can, tidy) = (&self.world, &self.world.can, self.tidy());
         let entry = |t: &str, word: &str| Item { rank: Rank::Normal, ..self.small(t, word, None) };
-        if self.at.single && !alone(g, tidy).is_empty() {
+        if single && !alone(g, tidy).is_empty() {
             let all = alone(g, tidy).iter().flat_map(|e| self.start_entry(g, *e)).collect();
             return self.single(all, tidy, w.people.len() < 2 && !w.together());
         }
         if tidy {
-            return if g == GameId::S4 { self.start_four() } else { self.start_tidy(g) };
+            return if g == GameId::S4 && !self.is_drawn() { self.start_four() } else { self.start_tidy(g) };
         }
         let entries = of_the_original(g);
         let mut main: Vec<Item> = entries.iter().flat_map(|e| self.start_entry(g, *e)).collect();
@@ -487,7 +518,16 @@ impl Menu {
     /// The same with few entries: what one plays, a row of small ones, and the way out.
     fn start_tidy(&self, g: GameId) -> Page {
         let (w, can) = (&self.world, &self.world.can);
-        let mut main: Vec<Item> = TIDY.iter().flat_map(|e| self.start_entry(g, *e)).collect();
+        let ours = self.is_drawn();
+        let mut main: Vec<Item> = if ours {
+            let of = |e: &(&str, &str)| match self.start_entry(g, *e) {
+                all if all.is_empty() && e.0 != "continue" => vec![Item::new(Id::NONE, "")],
+                all => all,
+            };
+            PLACES.iter().flat_map(of).collect()
+        } else {
+            TIDY.iter().flat_map(|e| self.start_entry(g, *e)).collect()
+        };
         for i in &mut main {
             i.sign = SIGNS.iter().find(|s| i.id == self.id(s.0)).map(|s| s.1);
         }
@@ -502,20 +542,30 @@ impl Menu {
             // (for looks with room for it)
             i.pic = self.last_picture();
         }
-        if let Some(i) = main.get_mut(last.unwrap_or(0)) {
+        let begins = last.or_else(|| main.iter().position(|i| !i.id.is_none()));
+        if let Some(i) = begins.and_then(|n| main.get_mut(n)) {
             i.first = true;
         }
         main.extend(self.test_match(Rank::Normal));
-        main.push(self.small("behind:support", "support", Some(Sign::Ask)));
-        main.push(self.small("options", "options", Some(Sign::Gear)));
-        if can.editor && g != GameId::S1 {
-            main.push(self.small("editor", "editor-short", Some(Sign::Brush)));
+        // (ours has little there: help is one step further, among the options)
+        let editor = (can.editor && (ours || g != GameId::S1)).then(|| self.small("editor", "editor-short", Some(Sign::Brush)));
+        let options = self.small("options", "options", Some(Sign::Gear));
+        if ours {
+            // (also beside those who play here together: it is the only way there; the number is that of the friends who are there)
+            let me = Item { badge: self.friends_here(), ..self.small("people", "profile-friends", Some(Sign::Person)) };
+            main.extend([me].into_iter().chain(editor).chain([options]));
+        } else {
+            main.extend([self.small("behind:support", "support", Some(Sign::Ask)), options].into_iter().chain(editor));
         }
-        // (after a crash the news say so, larger)
-        if !w.report.crashed {
+        if g == GameId::S4 {
+            // (for now: see `Menu::open_showcase`)
+            main.extend(if ours { self.tried_out() } else { self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }) });
+        }
+        // (after a crash the news say so, larger; in our menu both are among the help)
+        if !ours && !w.report.crashed {
             main.push(Item { help: self.t("report-help").into(), ..self.small("report", "report-bug", Some(Sign::Flag)) });
         }
-        if w.games.iter().any(|x| x.tag == tag(g) && x.intro) {
+        if !ours && w.games.iter().any(|x| x.tag == tag(g) && x.intro) {
             main.push(self.small("intro", "intro", Some(Sign::Film)));
         }
         if can.quit {
@@ -527,13 +577,26 @@ impl Menu {
         if w.people.len() > 1 || w.together() {
             p = p.with("people", Body::Party(self.party()));
         }
-        // a version that came while somebody played is said aloud, and what nobody has read; which one this is stands apart
+        if ours {
+            return self.versioned(p).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"));
+        }
+        // a version that came while somebody played is said aloud, and what nobody has read
         let this = || named(self.small("news", "news", None), &format!("{} {}", self.t("name"), w.version));
         let news = self.start_news().map(|i| Item { rank: if !w.first && (w.is_new() || w.is_unread()) { Rank::Main } else { Rank::Small }, ..i });
         if let Some(n) = news.or_else(|| (!w.version.is_empty()).then(this)) {
             p = p.with("news", self.small_items("start-news", vec![n]));
         }
         self.explained(p, self.start_entry(g, ("manual", "manual")))
+    }
+
+    /// With the line that says which version this is, on both pages of our menus for the games, and what somebody has to read.
+    fn versioned(&self, p: Page) -> Page {
+        let w = &self.world;
+        let of = || Item { id: self.id("which-version"), ..named(self.small("news", "news", None), &format!("{} {} {}", self.t("name"), w.version, self.t("alpha"))) };
+        let rank = if !w.first && (w.is_new() || w.is_unread()) { Rank::Main } else { Rank::Small };
+        let news = self.start_news().map(|i| Item { rank, ..i });
+        let all: Vec<Item> = (!w.version.is_empty()).then(of).into_iter().chain(news).collect();
+        if all.is_empty() { p } else { p.with("news", self.small_items("start-news", all)) }
     }
 
     /// The first page of Settlers IV ([`FOUR`]).
@@ -555,8 +618,7 @@ impl Menu {
             Some(name) => named(me, &self.tw("profile-of", &[("name", name)])),
             None => me,
         };
-        let friends = w.online.friends.iter().filter(|f| f.state != Presence::Offline).count();
-        main.push(Item { badge: if friends > 0 { friends.to_string().into() } else { "".into() }, ..me });
+        main.push(Item { badge: self.friends_here(), ..me });
         main.push(self.small("extras", "support", Some(Sign::Ask)));
         // (for now: see `Menu::open_showcase`)
         main.extend(self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Eye), ..i }));
@@ -592,6 +654,12 @@ impl Menu {
         p.with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
     }
 
+    /// How many friends are there now; empty if none is.
+    fn friends_here(&self) -> Rc<str> {
+        let all = self.world.online.friends.iter().filter(|f| f.state != Presence::Offline).count();
+        if all > 0 { all.to_string().into() } else { "".into() }
+    }
+
     /// "Help" on the first page of Settlers IV: a page of its own with everything that explains the game, whom to tell about
     /// mistakes, and whose work it is.
     pub(crate) fn support_of_four(&self) -> Page {
@@ -616,10 +684,14 @@ impl Menu {
     /// The same for all games together, in the look whose first page is a painted place: whoever wants
     /// it plain ([`Menu::wants_plain`]) has the entries of a game's menu there.
     pub(crate) fn start_plain(&self) -> Page {
+        self.like_the_other(true, |single| self.start_plain_as(single))
+    }
+
+    fn start_plain_as(&self, single: bool) -> Page {
         let (w, can) = (&self.world, &self.world.can);
         let of = |name: &str, word: &str| Item { rank: Rank::Normal, ..self.small(name, word, SIGNS.iter().find(|s| s.0 == name).map(|s| s.1)) };
         let alone = w.people.len() < 2 && !w.together() && !self.keeps_places();
-        if self.at.single {
+        if single {
             let here = |name: &str| name != "generator" || can.generator && !self.games_with_maps().is_empty();
             let ways = [("campaigns", "campaigns"), ("maps", "original-maps"), ("generator", "generator")];
             return self.single(ways.into_iter().filter(|x| here(x.0)).map(|x| of(x.0, x.1)).collect(), true, alone);
@@ -679,18 +751,75 @@ impl Menu {
         if let Some(i) = all.first_mut() {
             i.first = true;
         }
-        if few {
-            let ways = [("people", alone, Sign::Person), ("honours", !w.honours.is_empty(), Sign::Star), ("minds", w.can.minds, Sign::Computer)];
-            all.extend(ways.into_iter().filter(|x| x.1).map(|(name, _, sign)| self.small(name, name, Some(sign))));
+        if few && self.has_help_page() {
+            // (everything else stands on the first page, and nothing moves: what is at its lower edge is here, too)
+            all.extend(self.tried_out().filter(|_| self.is_page_of_four()));
+        } else if few {
+            let ways = [("people", alone, Sign::Person), ("honours", !w.honours.is_empty() && !self.is_page_of_four(), Sign::Star), ("minds", w.can.minds, Sign::Computer)];
+            all.extend(ways.into_iter().filter(|x| x.1).map(|(name, _, sign)| self.small(name, if name == "people" && self.is_page_of_four() { "profile" } else { name }, Some(sign))));
         }
         all.push(Item { rank: Rank::Normal, ..self.small("back", "back", Some(Sign::Left)) });
         let p = Page::new("start", "start", &self.t("original-alone")).with("main", Body::Items(Items::new("start-single", all)));
+        let p = if few && self.has_help_page() { self.versioned(p) } else { p };
         p.with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    /// What can be tried out in Settlers IV for now, small and with a word about that.
+    fn tried_out(&self) -> Option<Item> {
+        self.showcase(Rank::Small).map(|i| Item { sign: Some(Sign::Trial), note: self.t("alpha").into(), ..i })
+    }
+
+    /// Whoever plays and their friends have one page.
+    pub(crate) fn has_profile(&self) -> bool {
+        self.is_page_of_four() || self.has_help_page()
     }
 
     /// With everything that explains the games behind one button: how to play, then what is new and
     /// whom to talk to. `last` and whose work it is stand small below.
     fn explained(&self, p: Page, last: Vec<Item>) -> Page {
+        let support = self.support(last);
+        p.with("support", self.small_items("start-support", support)).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    /// Our menu for a game has its help on a page behind the options ([`Menu::to_help`]).
+    pub(crate) fn has_help_page(&self) -> bool {
+        self.world.only.is_some() && self.world.over.is_none() && self.tidy() && self.is_drawn()
+    }
+
+    /// The way there, for the page of the options.
+    pub(crate) fn to_help(&self) -> Option<Item> {
+        self.has_help_page().then(|| self.small("extras", "support", Some(Sign::Ask)))
+    }
+
+    /// The computer players somebody makes have their page behind the options there, for whoever wants to see what is
+    /// still being tried out.
+    pub(crate) fn to_minds(&self) -> Option<Item> {
+        let here = self.has_help_page() || self.is_page_of_four();
+        (here && self.world.can.minds && self.experiments()).then(|| self.small("minds", "minds", None))
+    }
+
+    /// All that explains the game, whom to tell about mistakes, the film it begins with and whose work all of this is.
+    pub(crate) fn support_page(&self, g: GameId) -> Page {
+        let more = |i: Item, key: &str| Item { note: self.t(key).into(), ..i };
+        let film = self.world.games.iter().any(|x| x.tag == tag(g) && x.intro).then(|| more(self.small("intro", "intro", Some(Sign::Film)), "support-intro"));
+        let manual = self.start_entry(g, ("manual", "manual")).into_iter().map(|i| Item { sign: Some(Sign::Layers), ..more(i, "support-manual") });
+        // (as few as in the menu Settlers IV had: how a match works is explained in the match, and the line with the version
+        // leads to what is new)
+        let elsewhere = ["book", "chains", "news"].map(|n| self.id(n));
+        let mut all = self.support(manual.chain(film).collect());
+        all.retain(|i| !elsewhere.contains(&i.id));
+        if let Some(i) = all.last_mut() {
+            i.note = self.t("support-credits").into();
+        }
+        // (each a field with its sign and what is behind it)
+        let all = all.into_iter().map(|i| Item { rank: Rank::Small, ..i }).collect();
+        Page::new("extras", "extras", &self.t("support"))
+            .with("main", Body::Items(Items::new("extras-main", all)))
+            .with("help", Body::Explain(2))
+            .hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    fn support(&self, last: Vec<Item>) -> Vec<Item> {
         let have = !self.world.have().is_empty();
         let ways = [
             ("book", "book", Sign::Ask, self.has_book()),
@@ -708,7 +837,7 @@ impl Menu {
         let mut support: Vec<Item> = ways.into_iter().filter(|w| w.3).map(way).collect();
         support.extend(last.into_iter().map(|i| Item { rank: Rank::Small, ..i }));
         support.push(self.small("credits", "credits", Some(Sign::Heart)));
-        p.with("support", self.small_items("start-support", support)).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+        support
     }
 
     /// An entry of the main menu, or several, or none.

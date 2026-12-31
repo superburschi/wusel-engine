@@ -178,6 +178,9 @@ impl Menu {
 
     /// Everything the start page leads to and has no room for.
     pub(crate) fn extras(&self) -> Page {
+        if let Some(g) = self.world.only.filter(|_| self.has_help_page()) {
+            return self.support_page(g);
+        }
         if self.is_page_of_four() {
             return self.support_of_four();
         }
@@ -203,6 +206,7 @@ impl Menu {
             "continue" => self.out_alone(ui, Out::Continue),
             "extra" => self.out(Out::Extra),
             "report" => self.out(Out::AskReport),
+            "which-version" => self.open(ui, "news"),
             "install-it" => self.out(Out::Install),
             "intro" => {
                 if let Some(g) = self.world.only {

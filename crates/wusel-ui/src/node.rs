@@ -676,6 +676,8 @@ pub struct Node {
     pub picks: Option<Picks>,
     /// Of a choice: its name is a button of its own, see `Page::opens`. There is a blank behind it for a sign.
     pub opens: bool,
+    /// Of a choice: a bit for each of its names that cannot be had now. They are pale, and who presses one is told why.
+    pub shut: u16,
     pub chosen: bool,
     /// Visible, but nobody can use it.
     pub off: bool,
@@ -839,6 +841,7 @@ impl Node {
             key: None,
             picks: None,
             opens: false,
+            shut: 0,
             chosen: false,
             off: false,
             owner: None,

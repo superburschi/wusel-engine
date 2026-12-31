@@ -10,7 +10,7 @@
 //! be seen again. What is seen in its place is painted (`paint_pointer`).
 
 use crate::{Running, hands, home};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use winit::dpi::PhysicalPosition;
 use winit::window::{CursorGrabMode, Window};
 
@@ -26,6 +26,9 @@ pub trait System {
     fn size(&self) -> At;
     /// Where it is at this very moment, if the system says that: what is heard of it may be old.
     fn at(&self) -> Option<At>;
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
 }
 
 /// The pointer stays in the window, though nobody drags anything, or it is free again.
@@ -102,8 +105,14 @@ mod clip {
     }
 }
 
-/// After so many movements it is clear that the pointer did not go where it was put.
+/// After so many movements, and so long, it is clear that the pointer did not go where it was put.
+/// Many at once say nothing: a quick mouse makes a thousand a second, and while a picture is late
+/// they wait, all of them from before it was put there.
 const LATE: u32 = 60;
+const LONG: Duration = Duration::from_millis(500);
+
+/// In so many drags in a row it did not stay where it was put: the next one does not try any more.
+const STRAYS: u32 = 2;
 
 /// So many places were heard without any movement of a mouse: what moves the pointer only says where
 /// it is to be (a remote desktop, a tablet, a virtual machine), and does not mind where it was put.
@@ -129,8 +138,8 @@ struct Held {
     told: At,
     /// Where the system last said it is.
     seen: At,
-    /// Where it was put, until it is seen there; movements heard since.
-    put: Option<(At, u32)>,
+    /// Where it was put and when, until it is seen there; movements heard since.
+    put: Option<(At, Instant, u32)>,
     /// Where it was before it was put away from there, and how often it was back there at once.
     left: Option<At>,
     back: u32,
@@ -139,8 +148,8 @@ struct Held {
 #[derive(Default)]
 pub struct Hold {
     held: Option<Held>,
-    /// It does not stay where it is put.
-    strays: bool,
+    /// In so many drags in a row it did not stay where it was put.
+    strays: u32,
     /// Places heard since a mouse last said how far it moved.
     places: u32,
     /// The land was last pushed on then.
@@ -215,7 +224,7 @@ impl Hold {
         let locks = cfg!(target_os = "macos") && sys.lock(true);
         let way = if locks {
             Way::Locked
-        } else if self.strays && (sys.at().is_none() || self.places >= PLACES) {
+        } else if self.strays >= STRAYS && (sys.at().is_none() || self.places >= PLACES) {
             Way::Free
         } else if sys.put(now) {
             Way::Put
@@ -247,16 +256,16 @@ impl Hold {
         }
         let Some(h) = &mut self.held else { return at };
         let mut before = h.seen;
-        if let Some((put, heard)) = &mut h.put {
+        if let Some((put, since, heard)) = &mut h.put {
             // (some movements may have been on their way before it was put there)
             if apart(at, *put) < apart(at, h.seen) {
                 before = *put;
-                h.put = None;
+                (h.put, self.strays) = (None, 0);
             } else {
                 *heard += 1;
-                if *heard > LATE {
+                if *heard > LATE && sys.now().saturating_duration_since(*since) >= LONG {
                     log::info!("the pointer does not stay where it is put");
-                    (h.way, h.put, self.strays) = (Way::Free, None, true);
+                    (h.way, h.put, self.strays) = (Way::Free, None, self.strays + 1);
                 }
             }
         }
@@ -280,7 +289,7 @@ impl Hold {
                 h.back += 1;
                 if h.back >= 3 {
                     log::info!("the pointer does not stay where it is put");
-                    (h.way, h.left, self.strays) = (Way::Free, None, true);
+                    (h.way, h.left, self.strays) = (Way::Free, None, STRAYS);
                 }
             }
             _ => {}
@@ -329,7 +338,7 @@ impl Hold {
             return;
         }
         match sys.put(middle) {
-            true => h.put = Some((middle, 0)),
+            true => h.put = Some((middle, sys.now(), 0)),
             false => h.way = Way::Free,
         }
     }
@@ -378,7 +387,11 @@ mod tests {
         put: RefCell<Vec<At>>,
         /// Where the pointer is, for a system that says so.
         real: Cell<Option<At>>,
+        /// So long after the beginning it is now.
+        later: Cell<Duration>,
     }
+
+    static BEGINNING: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
 
     impl Fake {
         /// A mouse moves, as Windows tells it: the pointer stops at the edge.
@@ -420,6 +433,20 @@ mod tests {
         fn at(&self) -> Option<At> {
             self.real.get()
         }
+        fn now(&self) -> Instant {
+            *BEGINNING + self.later.get()
+        }
+    }
+
+    /// X11: the program was busy, and so many movements from before the pointer was put into the
+    /// middle are heard at once. Where the last one was.
+    fn stall(sys: &Fake, hold: &mut Hold, from: At, many: u32) -> At {
+        let mut at = from;
+        for _ in 0..many {
+            at = (at.0 - 0.5, at.1);
+            assert_eq!(hold.moved(sys, at), at);
+        }
+        at
     }
 
     #[test]
@@ -470,17 +497,54 @@ mod tests {
         assert!(!sys.locked.get());
     }
 
+    /// It was taken for a pointer that cannot be put anywhere.
+    #[test]
+    fn many_old_movements_at_once_are_no_straying() {
+        let sys = Fake { puts: true, ..Fake::default() };
+        let mut hold = Hold::default();
+        hold.begin(&sys, (900.0, 700.0), (900.0, 700.0));
+        let last = stall(&sys, &mut hold, (900.0, 700.0), 400);
+        // then it is seen in the middle, and the hand goes on from there
+        assert_eq!(hold.moved(&sys, (500.0, 400.0)), last);
+        assert_eq!(hold.moved(&sys, (490.0, 405.0)), (last.0 - 10.0, last.1 + 5.0));
+        assert_eq!(hold.end(&sys), Some((900.0, 700.0)));
+        assert_eq!(sys.put.borrow().last(), Some(&(900.0, 700.0)), "back where the hand began");
+    }
+
+    /// Even if a drag was given up: the next one begins anew.
+    #[test]
+    fn the_next_drag_comes_back_again() {
+        let sys = Fake { puts: true, ..Fake::default() };
+        let mut hold = Hold::default();
+        for _ in 0..3 {
+            hold.begin(&sys, (900.0, 700.0), (900.0, 700.0));
+            let at = stall(&sys, &mut hold, (900.0, 700.0), 100);
+            sys.later.set(sys.later.get() + LONG);
+            let at = stall(&sys, &mut hold, at, 1);
+            assert_eq!(hold.end(&sys), Some(at), "so late that it was given up");
+
+            hold.begin(&sys, (900.0, 700.0), (900.0, 700.0));
+            assert_eq!(hold.moved(&sys, (500.0, 400.0)), (900.0, 700.0));
+            assert_eq!(hold.moved(&sys, (510.0, 400.0)), (910.0, 700.0));
+            assert_eq!(hold.end(&sys), Some((900.0, 700.0)));
+            assert_eq!(sys.put.borrow().last(), Some(&(900.0, 700.0)));
+        }
+    }
+
     #[test]
     fn where_it_strays_it_runs_free() {
         let sys = Fake { puts: true, ..Fake::default() };
         let mut hold = Hold::default();
-        hold.begin(&sys, (900.0, 700.0), (900.0, 700.0));
-        // it was put into the middle, but goes on from where it was
-        for n in 1..=200 {
-            let at = (900.0 - f64::from(n) * 0.5, 700.0);
-            assert_eq!(hold.moved(&sys, at), at);
+        for _ in 0..STRAYS {
+            hold.begin(&sys, (900.0, 700.0), (900.0, 700.0));
+            // it was put into the middle, but goes on from where it was
+            for n in 1..=200 {
+                sys.later.set(sys.later.get() + Duration::from_millis(8));
+                let at = (900.0 - f64::from(n) * 0.5, 700.0);
+                assert_eq!(hold.moved(&sys, at), at);
+            }
+            assert_eq!(hold.end(&sys), Some((800.0, 700.0)), "it is where the hand is");
         }
-        assert_eq!(hold.end(&sys), Some((800.0, 700.0)), "it is where the hand is");
         let tries = sys.put.borrow().len();
         hold.begin(&sys, (900.0, 700.0), (900.0, 700.0));
         assert_eq!(sys.put.borrow().len(), tries, "not tried again");
