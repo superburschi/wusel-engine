@@ -1105,7 +1105,7 @@ fn keys_that_are_gone_do_no_harm() {
     use wusel_input::chord::Chord;
     use wusel_input::controls::{Controls, Whose};
     use wusel_input::defaults::{Game, Profile};
-    let text = "controls = 3\nall.keys.match.next_look = KeyN\ns4.keys.match.previous_look = Shift+KeyN\ns4.keys.match.pause = F2\nall.keys.match.switch_look = F4\n";
+    let text = "controls = 3\nall.keys.match.next_look = KeyN\ns4.keys.match.previous_look = Shift+KeyN\ns4.keys.match.pause = F2\ns4.keys.match.switch_look = F4\n";
     let actions = Actions::new();
     let mut c = Controls::parse(text);
     let b = c.bindings(Profile::new(Game::S4), &actions);
