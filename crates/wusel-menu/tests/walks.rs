@@ -5752,7 +5752,7 @@ fn there_is_only_one_now() {
 fn odd_files_are_told() {
     use wusel_menu::world::OddFiles;
     let files = |n: usize| (0..n).map(|n| format!("GameData/file{n}.xml")).collect::<Vec<_>>();
-    let odd = OddFiles { folder: "/games/IV".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true };
+    let odd = OddFiles { folder: "/games/IV".into(), changed: files(8), maps: vec!["Map/a.map".into()], may_go_on: true, ..OddFiles::default() };
     let told = |odd: &OddFiles| {
         let mut d = desk(World { odd: Some(odd.clone()), ..sample::full() });
         d.show("options");
@@ -5782,6 +5782,13 @@ fn odd_files_are_told() {
     // from 0.6 on there is no way round
     let mut d = told(&OddFiles { may_go_on: false, ..odd.clone() });
     assert_eq!(d.at("answer:1"), None);
+    // one that is only missing: nobody has changed anything, and they read what does not work without it
+    let less = OddFiles { changed: Vec::new(), missing: vec!["GameData/less.xml".into()], lacks: vec!["smoke"], ..odd.clone() };
+    let d = told(&less);
+    assert!(d.reads("is incomplete") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts") && d.reads("install the game again"));
+    assert!(!d.reads("has been changed") && !d.reads("afresh once") && !d.reads("different from every edition"));
+    let d = told(&OddFiles { changed: files(1), ..less });
+    assert!(d.reads("has been changed") && d.reads("GameData/file0.xml") && d.reads("GameData/less.xml") && d.reads("smoke and moving parts"));
     // only maps: nothing is wrong with the game
     let mut d = told(&OddFiles { changed: Vec::new(), ..odd });
     assert!(d.reads("Everything else works") && !d.reads("afresh once"));

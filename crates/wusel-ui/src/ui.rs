@@ -214,6 +214,8 @@ struct Layer {
     list: List,
     texts: Vec<Painted>,
     ringed: Vec<Rect>,
+    /// Where the letters are that somebody types.
+    written: Vec<crate::paint::Written>,
     /// Where it shows the match (`node::live`).
     live: Option<Rect>,
     /// The page shows no help itself, or not this one.
@@ -249,6 +251,8 @@ enum Drag {
     Letters(usize),
     /// On the picture of a plot.
     Plot,
+    /// Along the text somebody types, which is marked.
+    Text,
 }
 
 /// Somebody without a pointer is on the picture of a plot.
@@ -280,6 +284,8 @@ struct Edit {
     id: Id,
     text: Vec<char>,
     caret: usize,
+    /// The text is marked from here to the caret: the next letter takes its place.
+    from: usize,
     before: String,
     most: usize,
     secret: bool,
@@ -292,6 +298,21 @@ struct Edit {
     number: Option<Number>,
     /// Which one since the beginning.
     turn: u64,
+}
+
+impl Edit {
+    /// Nothing is marked any more, and the caret is here.
+    fn go(&mut self, to: usize) {
+        (self.caret, self.from) = (to, to);
+    }
+
+    /// Takes out what is marked; `false`: nothing is.
+    fn cut(&mut self) -> bool {
+        let (a, b) = (self.from.min(self.caret).min(self.text.len()), self.from.max(self.caret).min(self.text.len()));
+        self.text.drain(a..b);
+        self.go(a);
+        b > a
+    }
 }
 
 /// The number of a slider while somebody types it. The page hears of it when it is finished.
@@ -372,7 +393,12 @@ struct Seat {
     push: (f32, f32),
     pushed: f64,
     flick: (f64, f32, usize),
+    /// What they pressed with a pointer last, and when.
+    pressed: Option<(Id, f64)>,
 }
+
+/// Two presses within so many seconds are one double click.
+const TWICE: f64 = 0.4;
 
 /// The marker of a person (`theme::Marker`) and where it is.
 #[derive(Clone, Default)]
@@ -416,6 +442,8 @@ pub struct Ui {
     buttons: bool,
     /// The buttons shown are those of a controller.
     pad: bool,
+    /// Somebody has a controller here.
+    has_pads: bool,
     now: f64,
     painted_at: f64,
     out: List,
@@ -520,6 +548,7 @@ impl Ui {
             hint_seat: 0,
             buttons: false,
             pad: false,
+            has_pads: false,
             now: 0.0,
             painted_at: 0.0,
             out: List::default(),
@@ -824,6 +853,7 @@ impl Ui {
             again: false,
             list: List::default(),
             texts: Vec::new(),
+            written: Vec::new(),
             ringed: Vec::new(),
             live: None,
             unexplained: true,
@@ -2182,9 +2212,9 @@ impl Ui {
                 Some(w) => w,
                 None => return,
             },
-            (Kind::Slider { unit, .. }, Part::Number) if !unit.is_empty() => return self.begin(l, seat, s.id, false),
+            (Kind::Slider { unit, .. }, Part::Number) if !unit.is_empty() => return self.begin(l, seat, s.id, false, false),
             (Kind::Slider { .. } | Kind::Plot(_) | Kind::Chart(_), _) => return,
-            (Kind::Field { .. }, _) => return self.begin(l, seat, s.id, part == Part::Board),
+            (Kind::Field { .. }, _) => return self.begin(l, seat, s.id, part == Part::Board && self.has_pads, true),
             _ => What::Press,
         };
         let change = !matches!(what, What::Press);
@@ -2505,6 +2535,12 @@ impl Ui {
             Drag::Slider => self.slide(l, seat, p.spot, x),
             Drag::Plot if self.layers[l].id == p.page => self.point(l, seat, p.spot, Grip::Move),
             Drag::Plot => self.end_press(seat),
+            Drag::Text => {
+                if let (Some(to), Some(e)) = (self.letter_at(l, seat, p.spot.id), &mut self.seats[seat].edit) {
+                    e.caret = to;
+                    self.stir();
+                }
+            }
             Drag::Pan(w) | Drag::Bar(w, _) | Drag::Letters(w) => {
                 if w >= self.layers[l].tree.items.len() || self.layers[l].id != p.page {
                     return self.end_press(seat);
@@ -2596,6 +2632,20 @@ impl Ui {
                     p.drag = Drag::Slider;
                 }
                 self.slide(l, seat, s, x);
+            }
+            let twice = self.seats[seat].pressed.replace((s.id, self.now)).is_some_and(|(id, when)| id == s.id && self.now - when < TWICE);
+            let written = part == Part::Whole || part == Part::Board && !self.has_pads;
+            if written && !off && !self.seats[seat].finger && let Some(to) = self.letter_at(l, seat, s.id) {
+                if let Some(e) = &mut self.seats[seat].edit {
+                    e.go(to);
+                    if twice {
+                        (e.from, e.caret) = (0, e.text.len());
+                    }
+                }
+                if let Some(p) = self.seats[seat].press.as_mut().filter(|_| !twice) {
+                    p.drag = Drag::Text;
+                }
+                self.stir();
             }
             if part == Part::Plot && !off {
                 if let Some(p) = &mut self.seats[seat].press {
@@ -2772,8 +2822,8 @@ impl Ui {
 
     // ---- typing ----
 
-    /// Somebody begins to type. `board`: they asked for the keyboard.
-    fn begin(&mut self, l: usize, seat: usize, field: Id, board: bool) {
+    /// Somebody begins to type. `board`: they asked for the keyboard. `marks`: what is there already is marked.
+    fn begin(&mut self, l: usize, seat: usize, field: Id, board: bool, marks: bool) {
         if let Some(e) = &mut self.seats[seat].edit {
             if e.id == field {
                 if board && !e.board && !e.system {
@@ -2801,10 +2851,13 @@ impl Ui {
         self.turns += 1;
         let chars: Vec<char> = text.chars().collect();
         let shift = chars.is_empty() && number.is_none();
+        // (whoever clicks on a name wants another one more often than a longer one; a long text goes on)
+        let whole = matches!(mode, Mode::Mouse | Mode::Keys) && !board && !system && number.is_none() && it.node.least_h < crate::node::MANY_LINES;
         self.seats[seat].edit = Some(Edit {
             page: self.layers[l].id,
             id: field,
             caret: chars.len(),
+            from: if whole && marks { 0 } else { chars.len() },
             before: text.to_string(),
             text: chars,
             most,
@@ -2845,6 +2898,15 @@ impl Ui {
         }
     }
 
+    /// The letter of the text somebody types that they point at; `None`: they type in another field, or in none.
+    fn letter_at(&self, l: usize, seat: usize, field: Id) -> Option<usize> {
+        let e = self.seats[seat].edit.as_ref().filter(|e| e.id == field && e.page == self.layers[l].id && e.number.is_none() && !e.board)?;
+        let (x, y) = self.seats[seat].pointer;
+        let far = |w: &&crate::paint::Written| (w.at.center().1 - y).abs();
+        let line = self.layers[l].written.iter().filter(|w| w.id == field).min_by(|a, b| far(a).total_cmp(&far(b)))?;
+        Some(line.letter(x).min(e.text.len()))
+    }
+
     /// The text changed under the caret.
     fn typed(&mut self, seat: usize) {
         let Some(e) = &self.seats[seat].edit else { return };
@@ -2865,17 +2927,18 @@ impl Ui {
             && std::mem::take(&mut n.marked)
         {
             e.text.clear();
-            e.caret = 0;
+            e.go(0);
         }
+        let cut = s.chars().any(|c| fits(&c)) && e.cut();
         let before = e.text.len();
         for c in s.chars().filter(fits) {
             if e.most == 0 || e.text.len() < e.most {
                 e.text.insert(e.caret, c);
-                e.caret += 1;
+                e.go(e.caret + 1);
             }
         }
         let shifted = std::mem::take(&mut e.shift);
-        if e.text.len() == before {
+        if e.text.len() == before && !cut {
             return self.sound(seat, |s| &s.refused);
         }
         let system = e.system;
@@ -2895,7 +2958,7 @@ impl Ui {
                 Do::Shift | Do::Signs => return,
                 Do::Delete if n.marked => {
                     e.text.truncate(1);
-                    e.caret = e.text.len();
+                    (e.caret, e.from) = (e.text.len(), e.text.len());
                 }
                 _ => {}
             }
@@ -2905,12 +2968,18 @@ impl Ui {
             Do::Type(c) => return self.insert(seat, &c.to_string()),
             Do::Shift => e.shift = !e.shift,
             Do::Signs => e.signs = !e.signs,
-            Do::Left => e.caret = e.caret.saturating_sub(1),
-            Do::Right => e.caret = (e.caret + 1).min(e.text.len()),
+            // (from what is marked to its end)
+            Do::Left if e.from != e.caret => e.go(e.from.min(e.caret)),
+            Do::Right if e.from != e.caret => e.go(e.from.max(e.caret)),
+            Do::Left => e.go(e.caret.saturating_sub(1)),
+            Do::Right => e.go((e.caret + 1).min(e.text.len())),
             Do::Delete => {
-                if e.caret > 0 {
-                    e.caret -= 1;
-                    e.text.remove(e.caret);
+                let cut = e.cut();
+                if cut || e.caret > 0 {
+                    if !cut {
+                        e.go(e.caret - 1);
+                        e.text.remove(e.caret);
+                    }
                     if !e.system {
                         self.sound(seat, |s| &s.key);
                     }
@@ -2951,7 +3020,8 @@ impl Ui {
         // (not in the slider's steps from its beginning: from here)
         let next = slid((typed + by).clamp(n.from, n.to), n.from, n.to, n.least());
         e.text = n.write(next).chars().collect();
-        (e.caret, n.marked) = (e.text.len(), true);
+        n.marked = true;
+        e.go(e.text.len());
         self.sound(seat, |s| &s.change);
         self.stir();
     }
@@ -2991,7 +3061,7 @@ impl Ui {
     /// What the keyboard of the system says besides letters.
     fn entry(&mut self, seat: usize, what: Entry) {
         match (&mut self.seats[seat].edit, what) {
-            (Some(e), Entry::End) => e.caret = e.text.len(),
+            (Some(e), Entry::End) => e.go(e.text.len()),
             (_, Entry::Erase) => self.press_key(seat, Do::Delete),
             (_, Entry::Done) => self.finish_typing(Some(seat)),
             (_, Entry::Closed) => {
@@ -3009,7 +3079,7 @@ impl Ui {
     pub fn type_in(&mut self, seat: usize, field: impl Into<Id>) {
         if let Some(l) = self.layer_of(seat) {
             self.ready(l);
-            self.begin(l, seat, field.into(), false);
+            self.begin(l, seat, field.into(), false, false);
         }
     }
 
@@ -3186,7 +3256,9 @@ impl Ui {
         let set = HintSet::of(input, who).or_else(mouse);
         self.pad = matches!(input.hints(who), Hints::Pad(_));
         self.show_hints(who, set);
-        if input.devices.pads().next().is_some() {
+        let pads = input.devices.pads().next().is_some();
+        self.fresh |= std::mem::replace(&mut self.has_pads, pads) != pads;
+        if pads {
             self.has_buttons();
         }
     }
@@ -3648,7 +3720,7 @@ impl Ui {
             if let Some(e) = &s.edit {
                 let text: String = e.text.iter().collect();
                 let marked = e.number.as_ref().is_some_and(|n| n.marked);
-                let one = |id| Typed { seat: n, id, text: text.clone(), caret: e.caret, board: e.board, marked };
+                let one = |id| Typed { seat: n, id, text: text.clone(), caret: e.caret, board: e.board, marked, from: e.from, sign: !e.board && (self.has_pads || s.mode == Mode::Touch) };
                 if e.page == self.layers[l].id {
                     typed.push(one(e.id));
                 }
@@ -3701,8 +3773,9 @@ impl Ui {
         p.dusk = scene::dusk(self.hour);
         p.out.clear();
         p.run(&mut tree);
-        let (list, again, texts, unexplained, ringed) = (p.out, p.again, p.texts, p.unexplained, p.ringed);
+        let (list, again, texts, unexplained, ringed, written) = (p.out, p.again, p.texts, p.unexplained, p.ringed, p.written);
         let layer = &mut self.layers[l];
+        layer.written = written;
         layer.ringed = ringed;
         layer.unexplained = unexplained || !tree.items.iter().any(|i| matches!(i.node.kind, Kind::Explain { .. }));
         (layer.list, layer.again, layer.texts, layer.tree, layer.painted) = (list, again, texts, tree, true);
