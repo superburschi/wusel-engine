@@ -520,6 +520,13 @@ impl Asides {
         self.all.iter().any(|a| a.standing.is_some())
     }
 
+    /// The large one with the statistics takes the place of the bar over a match that goes on. (Whoever looks at
+    /// what was needs both: there it stands below the bar, see [`bar_of`].)
+    pub fn fills(&self, session: &Session) -> bool {
+        let large = |a: &Aside| a.standing.is_some() && a.home.as_ref().is_some_and(|h| !h.menu.world.window.small);
+        !session.is_replay() && !session.is_back() && self.all.iter().any(large)
+    }
+
     /// It is time to count again for one.
     pub fn wants_count(&self) -> bool {
         self.all.iter().any(|a| a.home.is_some() && a.moved.is_none() && a.standing.as_ref().is_some_and(|s| s.1.elapsed() > COUNTED))

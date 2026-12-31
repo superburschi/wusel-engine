@@ -48,6 +48,7 @@ impl Skin for Usual {
         match kind {
             choice::KIND => Some(choice::theme()),
             STANDING => Some(standing_theme()),
+            TIMELINE => Some(timeline_theme()),
             _ => self.0.theme_of(kind),
         }
     }
@@ -61,6 +62,7 @@ impl Skin for Usual {
             "house" => return Some(house(page, room)),
             "saving" => return Some(saving(page, room)),
             STANDING => return Some(standing(page, room)),
+            TIMELINE => return Some(crate::land::arrange(page, room, timeline_theme())),
             // (a look may have a place for it among its other pages)
             "help" if self.0.builds(page) => {}
             "help" | HELPING => return Some(helping(page, room, self.0.theme_of(&page.kind).unwrap_or(self.theme()))),
@@ -95,7 +97,7 @@ impl Skin for Usual {
     }
 
     fn backdrop(&self, page: &Page) -> Backdrop {
-        if ["land", "choosing", "saving", STANDING, HELPING, crate::menu::BESIDE].contains(&&*page.kind) {
+        if ["land", TIMELINE, "choosing", "saving", STANDING, HELPING, crate::menu::BESIDE].contains(&&*page.kind) {
             return Backdrop::Clear;
         }
         if &*page.kind == choice::KIND {
@@ -1341,17 +1343,30 @@ pub(crate) const CLOCK: f32 = 46.0;
 /// How large the small one is.
 const SMALL: (f32, f32) = (680.0, 400.0);
 
+/// The kind of the bar of the time over a match (`watch.rs`).
+pub const TIMELINE: &str = "timeline";
+
 /// How it looks: the same over every game, dark and thin enough to see the match through it.
 fn standing_theme() -> &'static Theme {
-    static THEME: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
-        let mut t = Theme::default();
-        // our own file belongs to the program: a mistake shows in the tests
-        if let Err(e) = t.read(include_str!("statistics.theme")) {
-            log::error!("the theme of the statistics, {e}");
-        }
-        t
-    });
+    static THEME: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| over_a_match(&[include_str!("statistics.theme")]));
     &THEME
+}
+
+/// The same with what only the bar of the time has.
+fn timeline_theme() -> &'static Theme {
+    static THEME: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| over_a_match(&[include_str!("statistics.theme"), include_str!("timeline.theme")]));
+    &THEME
+}
+
+fn over_a_match(files: &[&str]) -> Theme {
+    let mut t = Theme::default();
+    for file in files {
+        // our own files belong to the program: a mistake shows in the tests
+        if let Err(e) = t.read(file) {
+            log::error!("a theme over a match, {e}");
+        }
+    }
+    t
 }
 
 /// How a match stands or has ended, over it: a window that leaves the match around it free.

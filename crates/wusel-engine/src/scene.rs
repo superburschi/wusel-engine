@@ -1708,6 +1708,8 @@ impl Scene {
         // (somebody may go back and forth meanwhile)
         let paused = self.net.paused(&self.session);
         if paused && !self.session.is_on_its_way() {
+            // (whoever looks around meanwhile may want the fog away)
+            self.follow_cheats();
             return;
         }
         if self.stands_below() {

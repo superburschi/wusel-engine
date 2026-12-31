@@ -10,11 +10,13 @@ impl Scene {
     /// The view that the replay asks for, if it has changed.
     pub(crate) fn follow_view(&mut self) {
         let Session::Replay(v) = &self.session else { return };
-        let (view, open) = (v.views.get(self.place).copied().unwrap_or(0), v.open && self.place == 0);
+        let (view, open) = (v.views.get(self.place).copied().unwrap_or(0), v.open);
         if (view, open) == (self.shown_view, self.shown_open) {
             return;
         }
-        let camera = v.with(self.place).map(|_| self.camera);
+        // (with or without fog it is the same place)
+        let same = view == self.shown_view;
+        let camera = v.with(self.place).map(|_| self.camera).or(same.then_some(self.camera));
         self.shown_open = open;
         self.set_view(view);
         // (whoever looks along with somebody is on the way there)

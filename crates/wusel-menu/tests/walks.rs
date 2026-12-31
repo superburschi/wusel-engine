@@ -7877,6 +7877,12 @@ fn cheats_are_asked_for_once() {
     d.wait(0.5);
     d.click("answer:1");
     assert_eq!(said(&d), [1, 1]);
+    // whoever gives an order at a moment that is over is asked in the same way
+    d.menu.ask_play_on(&mut d.ui);
+    d.wait(0.5);
+    assert!(d.reads("Play on from here?"), "{:?}", d.texts());
+    d.click("answer:1");
+    assert_eq!(said(&d), [1, 2]);
 }
 
 /// The key for other pictures asks about the land in 3D: the match goes on with either answer. Where games are
