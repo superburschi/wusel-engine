@@ -136,7 +136,7 @@ one_of_each! {
     PARTS: Body, Body, the_body;
     Body::Items(_) => "Things to choose from: ways of a menu, campaigns, maps, saved games.", Body::Items(Items { chosen: Some(1), ..Items::new("list", things()) });
     Body::Pick(_) => "One of a few that decides about the page: tabs, a difficulty, a preset.",
-        Body::Pick(Pick { id: id("pick"), name: "Difficulty".into(), names: names(&["Easy", "Normal", "Hard"]), at: 1, help: "How strong the others are.".into(), tabs: false, key: None, notes: names(&["for a quiet evening", "as it is meant", "for those who know it"]) });
+        Body::Pick(Pick { id: id("pick"), name: "Difficulty".into(), names: names(&["Easy", "Normal", "Hard"]), at: 1, help: "How strong the others are.".into(), tabs: false, key: None, notes: names(&["for a quiet evening", "as it is meant", "for those who know it"]), heads: Vec::new() });
     Body::Options(_) => "Lines to set something, one below the other.", Body::Options(VALUES.iter().map(|v| (v.make)()).collect());
     Body::Search { .. } => "Looks for something in the list of the page.", Body::Search { id: id("search"), text: "".into(), hint: "Search".into() };
     Body::People(_) => "Who takes part, one row each, with columns.", Body::People(people());

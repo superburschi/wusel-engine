@@ -228,6 +228,8 @@ pub struct Pick {
     pub key: Option<Action>,
     /// More about each of them, where there is room for that; empty: nothing.
     pub notes: Vec<Rc<str>>,
+    /// What stands over some of them where they stand below each other: before which, and the words.
+    pub heads: Vec<(usize, Rc<str>)>,
 }
 
 /// A line of the options.
@@ -235,6 +237,9 @@ pub struct Pick {
 pub struct Entry {
     pub id: Id,
     pub name: Rc<str>,
+    /// Of what was looked for: where it has its place among the settings, and the words it was found by. Else empty.
+    pub place: Rc<str>,
+    pub sought: Rc<str>,
     pub help: Rc<str>,
     pub value: Value,
     /// Not as the preset says.
@@ -524,7 +529,7 @@ impl Value {
 
 impl Entry {
     pub fn new(id: impl Into<Id>, name: &str, help: &str, value: Value) -> Entry {
-        Entry { id: id.into(), name: name.into(), help: help.into(), value, changed: false, off: false, shut: 0, leads: false, fine: 0.0, undo: None, mark: None, note: "".into(), folds: None }
+        Entry { id: id.into(), name: name.into(), help: help.into(), place: "".into(), sought: "".into(), value, changed: false, off: false, shut: 0, leads: false, fine: 0.0, undo: None, mark: None, note: "".into(), folds: None }
     }
 }
 

@@ -1,7 +1,7 @@
 //! The table: complete, and what it promises holds for every option.
 
 use std::collections::BTreeSet;
-use wusel_options::{APART, BECAME, BUILTIN, CATEGORIES, Category, GENERAL, GROUPS, Game, Kind, MATCH, OPTIONS, Preset, Scope, TOGETHER, TOPICS, VANILLA, find, list, of_game, renew_rules, search, shared, value_in};
+use wusel_options::{APART, BECAME, BUILTIN, CATEGORIES, Category, GENERAL, GROUPS, Game, Kind, MATCH, OPTIONS, Preset, SCREEN, STEERING, Scope, TOGETHER, TOPICS, VANILLA, find, list, of_game, renew_rules, search, shared, value_in};
 
 #[test]
 fn keys_and_values() {
@@ -598,23 +598,24 @@ fn groups_of_the_settings() {
     for g in GROUPS {
         // (what is still being tried out is only seen by those who ask for it)
         let lines: Vec<&str> = g.first.iter().flat_map(|part| part.1).copied().filter(|key| !wusel_options::EXPERIMENTAL.contains(key)).collect();
-        assert!((1..=14).contains(&lines.len()), "{}: {lines:?}", g.name);
+        assert!((1..=9).contains(&lines.len()), "{}: {lines:?}", g.name);
         let keys: Vec<&str> = g.keys().chain(g.more.iter().copied()).collect();
         for (n, key) in keys.iter().enumerate() {
             let o = find(key).unwrap_or_else(|| panic!("{}: no option {key}", g.name));
             assert!(!keys[..n].contains(key), "{}: {key} twice", g.name);
             match g.name {
-                GENERAL => assert_eq!(o.games.len(), Game::ALL.len(), "{key} is not for all games"),
+                GENERAL | SCREEN | STEERING => assert_eq!(o.games.len(), Game::ALL.len(), "{key} is not for all games"),
                 MATCH => {}
                 game => assert!(o.games.contains(&Game::from_name(game).unwrap()), "{key} does nothing in {game}"),
             }
+            assert!(g.name == MATCH || o.scope != Scope::Rule, "{key} is a rule: it is chosen with the match");
             let of_match = GROUPS.iter().any(|m| m.name == MATCH && m.name != g.name && (m.more.contains(key) || m.keys().any(|k| k == *key)));
             assert!(!of_match, "{key} is a rule of a match");
         }
     }
     let names: Vec<&str> = GROUPS.iter().map(|g| g.name).collect();
     let games = Game::ALL.iter().map(|g| g.name());
-    assert_eq!(names, std::iter::once(GENERAL).chain(games).chain([MATCH]).collect::<Vec<_>>());
+    assert_eq!(names, [GENERAL, SCREEN, STEERING].into_iter().chain(games).chain([MATCH]).collect::<Vec<_>>());
     // one line can only set what has the same values in the same games
     for (name, all) in TOGETHER {
         let all: Vec<_> = all.iter().map(|key| find(key).unwrap()).collect();

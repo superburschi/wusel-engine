@@ -616,6 +616,16 @@ impl Default for Theme {
             ..look
         };
         let tried = [(TRIED, tried.clone()), (TRIED_BAND, Look { line: 0.0, radius: 2.0, pad_y: 1.0, ..tried })];
+        // (on wood, stone and paper alike)
+        let none = Look { fill: CLEAR, fill2: CLEAR, ink: CLEAR, note: CLEAR, shadow: 0.0, ..Look::default() };
+        let thin: Color = [0x9a, 0x8a, 0x64, 0x60];
+        let settings = [
+            (SETTING, Look { pad_x: 8.0, pad_y: 5.0, ..none.clone() }),
+            (SETTING_TRIED, Look { fill: [0xf6, 0xc2, 0x3e, 0x18], fill2: [0xf6, 0xc2, 0x3e, 0x18], pad_x: 8.0, pad_y: 5.0, radius: 0.0, ..none.clone() }),
+            (THIN_LINE, Look { fill: thin, fill2: thin, radius: 0.0, pad_x: 0.0, pad_y: 0.0, ..none.clone() }),
+            (CHIP, Look { line: 1.5, line_color: [0x9a, 0x8a, 0x64, 0xb0], radius: 4.0, pad_x: 8.0, pad_y: 1.0, ..none.clone() }),
+            (FOUND, Look { fill: [0xf6, 0xc2, 0x3e, 0x50], fill2: [0xf6, 0xc2, 0x3e, 0x50], radius: 2.0, pad_x: 0.0, pad_y: 0.0, ..none }),
+        ];
         Theme {
             name: "plain".into(),
             texts: [
@@ -627,7 +637,7 @@ impl Default for Theme {
                 TextLook { even_digits: true, ..TextLook::default() },
             ],
             looks,
-            named: tried.map(|(name, l)| (name.into(), l)).to_vec(),
+            named: tried.into_iter().chain(settings).map(|(name, l)| (name.into(), l)).collect(),
             letters: Vec::new(),
             focus: Tint { fill: Some([0xf8, 0xb9, 0x2c, 255]), ink: Some(INK), note: Some(INK), line_color: None },
             chosen: Tint { fill: Some(INK), ink: Some(PAPER), note: Some(PAPER), line_color: None },
@@ -685,6 +695,14 @@ impl Default for Theme {
 /// The looks of the button for what is experimental while that is shown, and of the band over it.
 pub const TRIED: &str = "tried";
 pub const TRIED_BAND: &str = "tried-band";
+
+/// Those of a list of settings: a line, one of what is experimental, what parts them, the place of what was looked for, and
+/// the letters it was found by.
+pub const SETTING: &str = "setting";
+pub const SETTING_TRIED: &str = "setting-tried";
+pub const THIN_LINE: &str = "thin-line";
+pub const CHIP: &str = "chip";
+pub const FOUND: &str = "found";
 
 /// Twelve colours that can be told apart.
 pub const SEATS: [Color; 12] = [

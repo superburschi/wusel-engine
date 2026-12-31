@@ -613,6 +613,7 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         _ if quiet && &*page.kind != "free" => alone(page, &mut parts, room),
         // a table and all rules next to each other need more
         "free" if wide && room.w >= 1450.0 => lobby(page, &mut parts, room, within.w),
+        _ if wide && SETTINGS.contains(&&*page.kind) && matches!(page.part("main"), Some(Body::Options(_))) => settings(page, &mut parts, &within),
         _ if wide && &*page.kind != "free" => broad(page, &mut parts, room, apart),
         _ => narrow(page, &mut parts, room, apart),
     };
@@ -1164,6 +1165,51 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
     if !foot.is_empty() {
         let foot = if beside_taken { row(foot) } else { turning(foot) };
         out.push(foot.gap(28.0));
+    }
+    out
+}
+
+/// The pages of settings.
+const SETTINGS: [&str; 3] = ["options", "topic", "match-rules"];
+
+/// All settings: at the left the places they stand in, and below them what else is behind this page; beside them the lines
+/// of the one that is open.
+fn settings(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
+    let search = parts.take("search").map(|p| skin::part(&p.body, room).least(420.0, 0.0));
+    let mut out: Vec<Node> = heading(page, search.into_iter().collect()).into_iter().collect();
+    let high = room.finger.max(if room.h < 820.0 { 46.0 } else { 54.0 });
+    let mut left = Vec::new();
+    if let Some(Part { body: Body::Pick(k), .. }) = parts.take("tabs") {
+        let mut all = Vec::new();
+        for (n, name) in k.names.iter().enumerate() {
+            if let Some((_, head)) = k.heads.iter().find(|h| h.0 == n) {
+                all.push(note(head).lines(1).tone(Tone::Accent).pad(8.0, if n == 0 { 0.0 } else { 6.0 }));
+            }
+            let on = n == k.at;
+            let line = press(k.id.at(n), row(vec![label(name).lines(1).brief().wide()])).picks(k.id, n, true).plate(if on { Plate::Tab } else { Plate::Quiet });
+            all.push(line.chosen(on).help(name).height(Len::Units(high)).wide());
+        }
+        left.push(scroll(page.id.at(6), column(all).gap(2.0)).fill());
+    }
+    let more = parts.take("more").map(|p| if let Body::Items(l) = &p.body { l.items.iter().map(|i| button(i, true).wide()).collect() } else { vec![skin::part(&p.body, room)] });
+    // (four of them would leave no room for the places in a low window: two and two)
+    if let Some(all) = more {
+        left.push(column(all).gap(if room.h < 820.0 { 6.0 } else { 10.0 }));
+    }
+    let side = (room.w * 0.22).clamp(300.0, 380.0);
+    let beside = !left.is_empty();
+    let w = if beside { room.w - side - 28.0 } else { room.w } - BAR;
+    let list = parts.take("main").map(|p| if let Body::Options(all) = &p.body { skin::settings(all, w) } else { skin::part(&p.body, room) });
+    let list = scroll("options", list.unwrap_or_else(space)).fill();
+    if beside {
+        out.push(row(vec![column(left).gap(10.0).width(Len::Units(side)).tall(), list]).gap(28.0).fill());
+    } else {
+        out.push(list);
+    }
+    // (nothing of a page is lost)
+    let rest: Vec<Node> = parts.0.drain(..).map(|p| aside(p, room, true)).collect();
+    if !rest.is_empty() {
+        out.push(turning(rest).gap(12.0));
     }
     out
 }

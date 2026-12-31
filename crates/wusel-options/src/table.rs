@@ -1157,21 +1157,21 @@ pub const OPTIONS: &[Opt] = &[
     rule("debug_build_key", C::Advanced, &[S4], Kind::Switch, [0, 0, 0]),
 ];
 
-/// A group of the settings, which has a tab there: what all games share, one for each game, and what
-/// new matches begin with.
+/// A group of the settings, which has a place of its own there: what is about the player in all games, one for each game, and
+/// what is agreed for a match, which the settings only name.
 pub struct Group {
-    /// [`GENERAL`], [`MATCH`], or the name of a game ([`Game::name`]).
+    /// [`GENERAL`], [`SCREEN`], [`STEERING`], [`MATCH`], or the name of a game ([`Game::name`]).
     pub name: &'static str,
-    /// What it shows at first, under its headings: what a new player looks for in the first ten minutes.
-    /// Whatever is new has to be worth the place of another. The names of the headings belong to texts,
+    /// What it shows, under its headings: what a new player looks for in the first ten minutes. Whatever is new has to be
+    /// worth the place of another, for the search finds everything else. The names of the headings belong to texts,
     /// `page-options-<heading>`; an empty one has none. A key may be one of [`TOGETHER`].
     pub first: &'static [(&'static str, &'static [&'static str])],
-    /// Of [`MATCH`]: what else is a rule people agree on, for whoever wants to see everything.
+    /// Of [`MATCH`]: what else is a rule people agree on.
     pub more: &'static [&'static str],
 }
 
 impl Group {
-    /// The keys it shows at first, those of [`TOGETHER`] one by one.
+    /// The keys it shows, those of [`TOGETHER`] one by one.
     pub fn keys(&self) -> impl Iterator<Item = &'static str> {
         let several = |key: &'static str| TOGETHER.iter().find(|t| t.0 == key).map_or(vec![key], |t| t.1.to_vec());
         self.first.iter().flat_map(|part| part.1).flat_map(move |key| several(key))
@@ -1179,61 +1179,26 @@ impl Group {
 }
 
 pub const GENERAL: &str = "general";
+pub const SCREEN: &str = "screen";
+pub const STEERING: &str = "steering";
 pub const MATCH: &str = "match";
 
 const fn of(name: &'static str, first: &'static [(&'static str, &'static [&'static str])]) -> Group {
     Group { name, first, more: &[] }
 }
 
-/// The settings, one group after the other. What a group does not show at first is behind one line at
-/// its end, and the search finds it: options of all games in the general group, those of one or some
-/// games in the group of each of them.
+/// The settings, one group after the other. What none of them names has no place there, and the search finds it. An option of
+/// all games may stand in the first groups and in those of games: in the menu of one game it is with that game, else with
+/// what is about all of them.
 pub const GROUPS: &[Group] = &[
-    of(
-        GENERAL,
-        &[
-            ("", &["language"]),
-            ("picture", &["fullscreen", "menu_size", "panel_size", "menu", "front_page"]),
-            ("sound", &["music_volume", "fx_volume"]),
-            ("controls", &["keys", "pointer_size", "wasd_scroll"]),
-            ("program", &["widelands", "test_versions"]),
-        ],
-    ),
-    of(
-        "s1",
-        &[
-            ("picture", &["look_s1", "view_3d", "view_3d_detail"]),
-            ("handling", &["building_places", "quick_orders", "road_preview", "window_comfort"]),
-            ("play", &["first_pace", "first_fog", "settler_limit"]),
-        ],
-    ),
-    of(
-        "s2",
-        &[
-            ("picture", &["look", "graphics_packs", "soft_fog", "view_3d", "view_3d_detail"]),
-            ("sound", &["cd_music"]),
-            ("handling", &["building_places", "road_preview", "building_ranges", "soldier_health"]),
-            ("play", &["pace", "tool_ordering", "build_order"]),
-        ],
-    ),
-    of(
-        "s3",
-        &[
-            ("picture", &["look_s3", "graphics_packs", "soft_pictures"]),
-            ("handling", &["large_map", "house_signs", "placement_preview", "army_ranks"]),
-            ("play", &["transport_order", "mono", "quick_steps", "fast_trails"]),
-        ],
-    ),
-    of(
-        "s4",
-        &[
-            ("", &["overview"]),
-            ("picture", &["ground_set", "hd_graphics", "hd_ground", "soft_pictures", "view_3d", "view_3d_detail"]),
-            ("handling", &["side_columns", "large_map", "house_signs", "work_area", "ask_crush"]),
-            ("play", &["settler_limit", "transport_order"]),
-        ],
-    ),
-    of("widelands", &[("picture", &["look_widelands", "smooth_pixels"]), ("handling", &["building_places"]), ("play", &["mountain_stone"])]),
+    of(GENERAL, &[("", &["language", "auto_updates", "test_versions", "widelands"])]),
+    of(SCREEN, &[("", &["fullscreen", "menu_size", "panel_size", "menu", "front_page", "relation_colours", "music_volume", "fx_volume"])]),
+    of(STEERING, &[("", &["keys", "wasd_scroll", "pointer_size"])]),
+    of("s1", &[("", &["look_s1", "menu", "panel_size", "relation_colours", "view_3d", "view_3d_detail"])]),
+    of("s2", &[("", &["look", "menu", "panel_size", "graphics_packs", "relation_colours", "cd_music", "view_3d", "view_3d_detail"])]),
+    of("s3", &[("", &["look_s3", "menu", "panel_size", "graphics_packs", "relation_colours"])]),
+    of("s4", &[("", &["overview", "menu", "panel_size", "ground_set", "hd_graphics", "relation_colours", "view_3d", "view_3d_detail"])]),
+    of("widelands", &[("", &["look_widelands", "menu", "panel_size", "smooth_pixels", "relation_colours"])]),
     Group {
         name: MATCH,
         first: &[

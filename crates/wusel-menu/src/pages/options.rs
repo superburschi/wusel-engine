@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The options, and which key does what. One page has them all: the preset first, then a tab for what
-//! all games share, one for each game, and one for what new matches begin with. Each of them shows the
-//! few that most people look for, and all others behind one line.
+//! The options, and which key does what. One page has them in the places where people look for them: what is about
+//! the player in all games, and for each game what it looks like. Each place shows the few that most people look for.
+//! The search finds all others, says where each of them belongs, and sets it there and then. What is agreed for a
+//! match is chosen on the page of the match alone.
 
 use crate::{
     menu::{Menu, Over, Question, Then},
@@ -22,12 +23,9 @@ use wusel_ui::{
 
 #[derive(Default)]
 pub struct Options {
-    /// The name of one of [`World::groups`](crate::world::World::groups); empty, or not here: the first.
+    /// The place that is open: the name of one of [`World::groups`](crate::world::World::groups), or [`NOW`]; empty, or
+    /// not here: the first.
     pub group: String,
-    /// What the settings are about that are shown in Settlers IV, by its name ([`Menu::option_parts`]).
-    pub part: String,
-    /// All that the group has, not only the few.
-    pub experts: bool,
     /// Instead of a group: what the preset makes different.
     pub changed: bool,
     pub text: String,
@@ -38,13 +36,17 @@ pub struct Options {
     pub told_changes: Cell<bool>,
 }
 
-/// The groups that are not about one game.
+/// The groups that are about the player in all games, and that of what is agreed for a match.
 const GENERAL: &str = "general";
+const STEERING: &str = "steering";
+const MINE: [&str; 3] = [GENERAL, "screen", STEERING];
 const MATCH: &str = "match";
+/// Over a running match: what can be done with it.
+const NOW: &str = "now";
+/// What the rules of a match say in other words: chosen there, too.
+const AGREED: [&str; 3] = ["usual_goods", "random_peace", "guests"];
 /// What the list says if a search finds nothing, and what the strip at the lower edge does.
 const NO_HITS: (&str, &str) = ("no-hits", "options-no-hits-text");
-/// The topic that has its button beside the keys.
-const STEERING: &str = "steering";
 
 #[derive(Default)]
 pub struct Controls {
@@ -435,7 +437,7 @@ impl Menu {
     /// The game for which this option is to be seen: that one, or the one of the open group. Empty: any,
     /// also where it makes no difference.
     fn game_for(&self, o: &Opt) -> &'static str {
-        let open = || self.open_tab().map_or("", |g| g.name.as_str());
+        let open = || self.open_place();
         match self.only_game() {
             _ if o.row.is_empty() => "",
             "" if self.finding() || self.at.options.changed => "",
@@ -464,18 +466,24 @@ impl Menu {
         games.is_empty() || self.tags().all(|t| games.iter().any(|g| tag(*g) == t))
     }
 
-    /// Whether this option stands in the group: an option of all games in the general one, others with
-    /// each of their games, and what is a matter of a match only there.
+    /// The group in which this option has its place; `None`: only the search finds it. What all games have stands in the
+    /// menu of one game with that game, if its group names it.
+    fn home_of(&self, o: &Opt) -> Option<&OptTab> {
+        let (mine, games): (Vec<&OptTab>, Vec<&OptTab>) = self.option_tabs().into_iter().partition(|g| MINE.contains(&&*g.name));
+        let order = if self.only_game().is_empty() { [mine, games] } else { [games, mine] };
+        let fits = |g: &&OptTab| MINE.contains(&&*g.name) || o.games.is_empty() || o.games.iter().any(|t| tag(*t) == g.name);
+        order.into_iter().flatten().find(|g| fits(g) && self.names_it(g, &o.key))
+    }
+
+    /// Whether it stands in this group. (That of several games stands with each of them.)
     fn holds(&self, g: &OptTab, o: &Opt) -> bool {
-        if self.world.groups.iter().any(|m| m.name == MATCH && self.names_it(m, &o.key)) {
-            return g.name == MATCH;
-        }
-        let all = self.is_for_all(&o.games);
-        match g.name.as_str() {
-            GENERAL => all,
-            MATCH => false,
-            game => !all && o.games.iter().any(|t| tag(*t) == game),
-        }
+        let about = |g: &OptTab| MINE.contains(&&*g.name);
+        self.names_it(g, &o.key) && self.home_of(o).is_some_and(|home| home.name == g.name || !about(home) && !about(g))
+    }
+
+    /// Agreed for a match: it is chosen on its page.
+    fn is_agreed(&self, o: &Opt) -> bool {
+        o.rule || AGREED.contains(&&*o.key)
     }
 
     /// Of use here: in the menu of one game and over a match what that game has, else what any game has
@@ -491,17 +499,40 @@ impl Menu {
         let (w, only) = (&self.world, self.only_game());
         let here = |g: &&OptTab| match g.name.as_str() {
             GENERAL => true,
-            MATCH => w.options.iter().any(|o| self.holds(g, o) && self.is_of_use(o)),
-            game if only.is_empty() => w.installed(game) && w.offers(game) && w.options.iter().any(|o| self.holds(g, o)),
+            MATCH => false,
+            STEERING => !w.controls.is_empty() || w.options.iter().any(|o| self.names_it(g, &o.key)),
+            name if MINE.contains(&name) => w.options.iter().any(|o| self.names_it(g, &o.key)),
+            game if only.is_empty() => w.installed(game) && w.offers(game) && w.options.iter().any(|o| self.names_it(g, &o.key)),
             game => game == only,
         };
         w.groups.iter().filter(here).collect()
     }
 
-    /// The group that is open.
-    fn open_tab(&self) -> Option<&OptTab> {
-        let all = self.option_tabs();
-        all.iter().find(|g| g.name == self.at.options.group).or(all.first()).copied()
+    /// The places at the left, by their names, each with what it is called and what stands over it.
+    fn option_places(&self) -> Vec<(String, String, Option<String>)> {
+        let mut all = Vec::new();
+        if !self.ways_out().is_empty() {
+            all.push((NOW.to_string(), self.t("options-tab-now"), None));
+        }
+        let only = self.only_game();
+        let mut said: Option<bool> = None;
+        for g in self.option_tabs() {
+            let mine = MINE.contains(&&*g.name);
+            let head = (said != Some(mine)).then(|| match (mine, only) {
+                (true, _) => self.t("options-mine"),
+                (false, "") => self.t("options-tab-look"),
+                (false, game) => self.t(&format!("game-{game}")),
+            });
+            said = Some(mine);
+            all.push((g.name.clone(), self.group_name(g), head));
+        }
+        all
+    }
+
+    /// The name of the place that is open.
+    fn open_place(&self) -> String {
+        let all = self.option_places();
+        all.iter().find(|p| p.0 == self.at.options.group).or(all.first()).map_or(String::new(), |p| p.0.clone())
     }
 
     /// Opens the options at the group of this game.
@@ -510,52 +541,16 @@ impl Menu {
         self.open(ui, "options");
     }
 
-    /// Whoever comes back begins with the few again, not with what was looked for.
+    /// Whoever comes back does not begin with what was looked for.
     pub(crate) fn left_options(&mut self) {
         let group = std::mem::take(&mut self.at.options.group);
-        let part = std::mem::take(&mut self.at.options.part);
-        self.at.options = Options { group, part, ..Options::default() };
+        self.at.options = Options { group, ..Options::default() };
     }
 
-    /// The settings of Settlers IV: what they are about stands at the left, and only one of these parts is open. Those of
-    /// the program and of the game are together in them; what a new match begins with is one of them, and so is what only
-    /// few people need.
-    fn option_parts(&self) -> Vec<(String, Vec<Entry>)> {
-        let mut parts: Vec<(String, Vec<Entry>)> = Vec::new();
-        let (mut last, mut seen) = (Vec::new(), BTreeSet::new());
-        for g in self.option_tabs() {
-            let mut all: Vec<Entry> = self.group_entries(g).into_iter().filter(|e| matches!(e.value, Value::Head) || e.id == self.id("experts") || seen.insert(e.id)).collect();
-            if let Some(n) = all.iter().position(|e| e.id == self.id("experts")) {
-                last.extend(all.split_off(n).into_iter().skip(1));
-            }
-            let whole = self.group_name(g);
-            if g.name == MATCH {
-                parts.push((whole, all));
-                continue;
-            }
-            let mut name = self.t("options-tab-general");
-            for e in all {
-                if let Value::Head = e.value {
-                    // (the words of the game)
-                    let words = [("picture", "graphics"), ("sound", "sounds"), ("controls", "keys"), ("play", "play")];
-                    let own = words.iter().find(|w| *e.name == *self.t(&format!("options-{}", w.0)));
-                    name = own.map_or_else(|| e.name.to_string(), |w| self.t(&format!("options-part-{}", w.1)));
-                    continue;
-                }
-                match parts.iter_mut().find(|p| p.0 == name) {
-                    Some(p) => p.1.push(e),
-                    None => parts.push((name.clone(), vec![e])),
-                }
-            }
-        }
-        if !last.is_empty() {
-            parts.push((self.t("options-part-experts"), last));
-        }
-        parts
-    }
-
+    /// What a group is called: that of the one game all of this is about is what it looks like.
     fn group_name(&self, g: &OptTab) -> String {
-        self.t(&format!("options-tab-{}", g.name))
+        let one = !MINE.contains(&&*g.name) && !self.only_game().is_empty();
+        self.t(&if one { "options-tab-look".into() } else { format!("options-tab-{}", g.name) })
     }
 
     fn preset_changes(&self) -> bool {
@@ -607,40 +602,6 @@ impl Menu {
         }
     }
 
-    // ---- the preset, first of all ----
-
-    /// The choices, by their numbers: Classic, Modern, and the way to all others, which has the name of
-    /// the one that counts if that is neither of the two. `None`: one of them counts.
-    fn preset_choices(&self) -> [Option<usize>; 3] {
-        let all = &self.world.presets;
-        let built_in = |n: usize| all.iter().position(|p| p.built_in && p.id == wusel_options::BUILTIN[n]);
-        let (classic, usual) = (built_in(wusel_options::VANILLA_PLUS), built_in(wusel_options::RECOMMENDED));
-        let other = Some(self.world.preset).filter(|n| *n < all.len() && ![classic, usual].contains(&Some(*n)));
-        [classic, usual, other]
-    }
-
-    /// The first line of every group.
-    fn preset_entry(&self) -> Option<Entry> {
-        let now = self.world.presets.get(self.world.preset)?;
-        let fixed = self.world.preset_fixed.clone();
-        let choices = self.preset_choices();
-        let name = |n: &Option<usize>| -> Rc<str> { n.map_or_else(|| self.t("presets-other"), |n| self.short_name(&self.world.presets[n])).into() };
-        let (names, at) = match fixed {
-            Some(_) => (vec![self.short_name(now).into()], 0),
-            None => (choices.iter().map(name).collect(), choices.iter().position(|n| *n == Some(self.world.preset)).unwrap_or(0)),
-        };
-        let (off, help) = (fixed.is_some(), fixed.unwrap_or_else(|| self.t("options-preset-help")));
-        Some(Entry { off, ..Entry::new(self.id("preset"), &self.t("preset-word"), &help, Value::Few { names, at }) })
-    }
-
-    fn preset_chosen(&mut self, ui: &mut Ui, n: usize) {
-        match self.preset_choices().get(n) {
-            Some(_) if n == 2 => self.choose_preset(ui, false),
-            Some(Some(n)) if *n != self.world.preset => self.use_preset(*n),
-            _ => {}
-        }
-    }
-
     // ---- lists ----
 
     /// Lines under headings.
@@ -678,7 +639,7 @@ impl Menu {
         if self.is_page_of_four() {
             return vec![self.t("preset-recommended"), self.on_trial(&self.t("original"))];
         }
-        let old = self.at.options.experts || !self.at.options.text.is_empty() || self.menu_way(o) == 2;
+        let old = self.switched("experimental") == Some(true) || !self.at.options.text.is_empty() || self.menu_way(o) == 2;
         let named = |m: &&str| {
             let name = self.t(&format!("{m}-short"));
             if *m == OLD_MENU { self.on_trial(&name) } else { name }
@@ -702,10 +663,9 @@ impl Menu {
         }
     }
 
-    /// The looks besides the usual one are for whoever looks for them: with all options, in a search,
-    /// or while one of them is worn.
+    /// The looks besides the usual one are for whoever looks for them: in a search, or while one of them is worn.
     fn shows_looks(&self, value: i32) -> bool {
-        self.at.options.experts || !self.at.options.text.is_empty() || value != wusel_options::OUR_MENU
+        !self.at.options.text.is_empty() || value != wusel_options::OUR_MENU
     }
 
     /// Its lines: whose it is, and for ours what it looks like.
@@ -774,24 +734,19 @@ impl Menu {
         self.option_entry(o, self.option_value(o))
     }
 
-    /// The tabs an option is in, by their names.
+    /// Where an option has its place, and how far down that is among what was found or changed.
     fn place_of(&self, o: &Opt) -> (usize, String) {
-        let mut of: Vec<(usize, &OptTab)> = self.world.groups.iter().enumerate().filter(|(_, g)| self.holds(g, o)).collect();
-        // (only those that are there, if one of them is)
-        let here: Vec<&str> = self.option_tabs().iter().map(|g| g.name.as_str()).collect();
-        if of.iter().any(|g| here.contains(&g.1.name.as_str())) {
-            of.retain(|g| here.contains(&g.1.name.as_str()));
+        if self.is_agreed(o) {
+            return (usize::MAX, self.t("options-place-match"));
         }
-        (of.first().map_or(usize::MAX, |g| g.0), of.iter().map(|g| self.group_name(g.1)).collect::<Vec<_>>().join(", "))
-    }
-
-    /// The same for what belongs to no option: it is among the general ones.
-    fn in_general(&self, places: &mut Vec<There>, more: Vec<Entry>) {
-        let title = self.t("options-tab-general");
-        match places.iter_mut().find(|p| p.1 == title) {
-            Some(p) => p.2.extend(more),
-            None => places.insert(0, (0, title, more)),
+        if let Some(g) = self.home_of(o) {
+            let n = self.option_tabs().iter().position(|x| x.name == g.name).unwrap_or(0);
+            return (n, self.group_name(g));
         }
+        let more = self.t("options-place-more");
+        // (over a match those of other games are found, too)
+        let games = if self.world.alone().is_some() || self.is_for_all(&o.games) { String::new() } else { self.badges_of(&o.games) };
+        (usize::MAX - 1, if games.is_empty() { more } else { format!("{more} ({games})") })
     }
 
     /// The category of an option.
@@ -800,15 +755,10 @@ impl Menu {
         (n.unwrap_or(usize::MAX), self.theirs(&o.category))
     }
 
-    /// No options that a preset has a value for, but where people look for them: among the general
-    /// ones, at the end.
+    /// No options that a preset has a value for, but the search finds them.
     pub(super) fn where_it_lives(&self) -> Vec<Entry> {
         let install = || Entry::new(self.id("install"), &self.t("install"), &self.t("setup-install-desc"), Value::Press(self.t("install-do").into()));
-        let k = &self.world.keeping;
-        // (on a phone there is nothing beside the program)
-        let beside = (k.is_beside || !k.beside.is_empty()).then(|| self.keep_beside());
-        let edition = || Entry::new(self.id("edition"), &self.t("edition"), &self.t("own-all-desc"), Value::Press(self.t("edition-open").into()));
-        k.can_install.then(install).into_iter().chain(beside).chain(self.world.edition.is_some().then(edition)).collect()
+        self.world.keeping.can_install.then(install).into_iter().collect()
     }
 
     /// Exactly as the original, with its mistakes and limits. That is a preset, too, but for few: here is a
@@ -844,24 +794,8 @@ impl Menu {
         if base == wusel_options::VANILLA_PLUS { base } else { wusel_options::RECOMMENDED }
     }
 
-    fn keep_beside(&self) -> Entry {
-        let k = &self.world.keeping;
-        let folder = |key: &str, folder: &str| self.tw(key, &[("folder", folder)]);
-        let help = match &k.off {
-            _ if k.is_beside => folder("beside-is", &k.here),
-            Some(why) => format!("{why} {}", folder("beside-here", &k.here)),
-            None => format!("{} {}", self.t("beside-desc"), folder("beside-here", &k.here)),
-        };
-        let value = match k.progress {
-            _ if k.is_beside => Value::Switch(true),
-            Some(p) => Value::Press(format!("{:.0} %", p * 100.0).into()),
-            None => Value::Press(self.t("beside-do").into()),
-        };
-        let off = k.is_beside || k.off.is_some() || k.progress.is_some();
-        Entry { off, ..Entry::new(self.id("keep-beside"), &self.t("beside"), &help, value) }
-    }
-
-    /// Everything a search finds, whatever is open, and where it is.
+    /// Everything a search finds, whatever is open: each with its place, and set right there. What is called like the words
+    /// comes first.
     fn found_options(&self) -> Vec<Entry> {
         let text = &self.at.options.text;
         let hit = |x: &&Opt| {
@@ -870,25 +804,62 @@ impl Menu {
             let own = if self.is_menu(x) { self.menu_lines(x).iter().flat_map(|e| self.names_in(e)).collect::<Vec<_>>().join(" ") } else { String::new() };
             Menu::fits(text, &[&self.option_name(x), &self.theirs(&format!("{}-desc", key(x))), &words, &own, &self.theirs(&x.category)])
         };
-        // (over a match also those of other games: their heading says so)
+        // (over a match also those of other games: their place says so)
         let only = self.world.alone().map_or("", tag);
-        let mut hits: Vec<&Opt> = self.world.options.iter().filter(|x| self.fits_game(x, only) && !self.left_out(x)).filter(hit).collect();
-        if let Some(n) = hits.iter().position(|o| o.key != "experimental" && self.is_elsewhere(o)) {
+        // (the button for what is experimental is on this page)
+        let mut hits: Vec<&Opt> = self.world.options.iter().filter(|x| self.fits_game(x, only) && x.key != "experimental").filter(hit).collect();
+        if let Some(n) = hits.iter().position(|o| self.is_elsewhere(o)) {
             hits.remove(n);
             if !hits.iter().any(|o| self.is_menu(o)) {
                 hits.extend(self.world.options.iter().find(|o| self.is_menu(o)));
             }
         }
-        // (those that are called like this come before those that only speak of it)
-        hits.sort_by_key(|x| !Menu::fits(text, &[&self.option_name(x)]));
-        let mut all = self.at_places(hits.into_iter(), |o| self.place_of(o), |o| self.lines_of(o));
-        let mut more: Vec<Entry> = [self.keys_entry()].into_iter().chain(self.strict_entries()).chain(self.places_entry()).chain(self.where_it_lives()).chain(self.first_day_entry()).collect();
-        more.retain(|e| Menu::fits(text, &[&e.name, &e.help]));
-        self.in_general(&mut all, more);
-        if let Some(e) = self.starts_entry().filter(|e| Menu::fits(text, &[&e.name, &e.help])) {
-            all.push((usize::MAX, self.t("game-s4"), vec![e]));
+        let mut all: Vec<(bool, usize, Entry)> = Vec::new();
+        let named = |e: &Entry| !Menu::fits(text, &[&e.name]);
+        for o in hits {
+            let (n, _) = self.place_of(o);
+            all.extend(self.found_lines(o).into_iter().map(|e| (named(&e), n, e)));
         }
-        self.flat(all)
+        let more = self.t("options-place-more");
+        let mut at = |n: usize, place: &str, some: Vec<Entry>| {
+            let fits = some.into_iter().filter(|e| Menu::fits(text, &[&e.name, &e.help]));
+            all.extend(fits.map(|e| (named(&e), n, Entry { place: place.into(), ..e })));
+        };
+        at(0, &self.t(&format!("options-tab-{STEERING}")), if self.world.controls.is_empty() { Vec::new() } else { vec![self.keys_entry()] });
+        at(0, &self.t("game-s4"), self.starts_entry().into_iter().collect());
+        let numbers = self.world.numbers.iter().filter(|n| self.option_tabs().iter().any(|g| g.name == n.tag));
+        let numbers = numbers.map(|n| self.opener(&format!("values:{}", n.tag), &format!("{} ({})", self.t("numbers"), badge(&n.tag)), &self.t("numbers-help")));
+        let rest = self.strict_entries().into_iter().chain(self.places_entry()).chain(self.where_it_lives()).chain(self.first_day_entry()).chain(numbers).collect();
+        at(usize::MAX - 1, &more, rest);
+        all.sort_by_key(|e| (e.0, e.1));
+        let mut out: Vec<Entry> = all.into_iter().map(|e| Entry { sought: text.trim().into(), ..e.2 }).collect();
+        if !out.is_empty() {
+            let count = Entry { leads: true, ..self.head("count", &self.tw("options-hits", &[("n", &out.len().to_string())])) };
+            out.insert(0, count);
+        }
+        out
+    }
+
+    /// The lines of an option that was found.
+    fn found_lines(&self, o: &Opt) -> Vec<Entry> {
+        let place: Rc<str> = self.place_of(o).1.into();
+        let press = |name: &str, says: String| Entry { place: place.clone(), ..Entry::new(self.id(&format!("{name}:{}", o.key)), &self.option_name(o), &self.option_help(o, self.option_value(o)), Value::Press(says.into())) };
+        if self.left_out(o) {
+            // (nothing is missing without a word: one press, and it can be set)
+            let is_so = Some((Sign::Trial, "".into()));
+            return vec![Entry { mark: is_so, place: self.t("tries-word").into(), ..press("try", self.t("tries-choose")) }];
+        }
+        if self.is_agreed(o) {
+            return vec![match self.world.over {
+                // (it is agreed, and stays as it is)
+                Some(_) => Entry { off: true, ..press("opt", self.value_name(o, self.option_value(o))) },
+                None => press("at-match", self.t("options-at-match")),
+            }];
+        }
+        // (what no page shows is simply on in Modern)
+        let always = o.kind == OptKind::Switch && self.home_of(o).is_none() && o.presets.is_some_and(|p| p[0] == 0 && p[2] != 0);
+        let says = if always { self.t("options-always") } else { String::new() };
+        self.lines_of(o).into_iter().map(|e| Entry { place: place.clone(), note: if e.note.is_empty() { says.as_str().into() } else { e.note.clone() }, ..e }).collect()
     }
 
     /// What the preset makes different, each with its way back.
@@ -947,19 +918,14 @@ impl Menu {
         self.opener("controls", &self.t("options-keys"), &self.t("controls-help"))
     }
 
-    /// The preset, the few of this group under their headings, and all others behind one line.
-    fn group_entries(&self, g: &OptTab) -> Vec<Entry> {
-        let general = g.name == GENERAL;
-        let mut all = if general { self.ways_out() } else { Vec::new() };
-        all.extend(self.preset_entry());
-        let told = &self.at.options.told_changes;
-        if general && let Some(p) = self.world.presets.get(self.world.preset).filter(|_| told.get() || self.preset_changes()) {
-            told.set(true);
-            let n = self.not_usual(p).len() + self.count_numbers(p).iter().map(|n| n.1).sum::<usize>();
-            all.push(self.opener("changes", &format!("{}: {n}", self.t("options-changed")), &self.t("options-changed-help")));
+    /// What stands in a place, under its headings.
+    fn place_entries(&self, name: &str) -> Vec<Entry> {
+        if name == NOW {
+            return self.ways_out();
         }
-        let mut shown = BTreeSet::new();
-        let here = |o: &&Opt| self.is_of_use(o) && !self.left_out(o);
+        let Some(g) = self.world.groups.iter().find(|g| g.name == name) else { return Vec::new() };
+        let mut all = Vec::new();
+        let here = |o: &&Opt| self.is_of_use(o) && !self.left_out(o) && self.holds(g, o);
         for (part, keys) in &g.first {
             let mut of = Vec::new();
             for key in keys {
@@ -968,69 +934,29 @@ impl Menu {
                 if several {
                     of.extend(self.together_entry(key, &options));
                 } else if let Some(o) = options.first() {
-                    shown.insert(o.key.as_str());
-                    of.extend(self.lines_in(g, o));
+                    of.extend(self.lines_of(o));
                 }
-            }
-            // (what opens a page comes after what is changed here)
-            match part.as_str() {
-                "controls" if general => of.push(self.keys_entry()),
-                "program" if general => of.extend(self.news_entry().into_iter().chain(self.kept_reports())),
-                _ => {}
             }
             if !part.is_empty() && !of.is_empty() {
                 all.push(self.head(part, &self.t(&format!("options-{part}"))));
             }
             all.append(&mut of);
         }
-        if g.name == tag(GameId::S4) {
-            all.extend(self.starts_entry());
-        }
-        let more = self.expert_entries(g, &shown);
-        let count = more.iter().filter(|e| !matches!(e.value, Value::Head)).count();
-        if count > 0 {
-            // (in Settlers IV they are a part of their own, see `option_parts`)
-            let open = self.at.options.experts || self.is_page_of_four();
-            let word = self.t(if open { "options-experts-hide" } else { "option-show" });
-            let title = self.tw("options-experts", &[("n", &count.to_string())]);
-            all.push(Entry::new(self.id("experts"), &title, &self.t("options-experts-help"), Value::Press(word.into())));
-            all.extend(more.into_iter().filter(|_| open));
+        match name {
+            GENERAL => {
+                all.extend(self.news_entry().into_iter().chain(self.kept_reports()));
+                let told = &self.at.options.told_changes;
+                if let Some(p) = self.world.presets.get(self.world.preset).filter(|_| told.get() || self.preset_changes()) {
+                    told.set(true);
+                    let n = self.not_usual(p).len() + self.count_numbers(p).iter().map(|n| n.1).sum::<usize>();
+                    all.push(self.opener("changes", &format!("{}: {n}", self.t("options-changed")), &self.t("options-changed-help")));
+                }
+            }
+            STEERING if !self.world.controls.is_empty() => all.insert(0, self.keys_entry()),
+            "s4" => all.extend(self.starts_entry()),
+            _ => {}
         }
         all
-    }
-
-    /// Everything else a group has, under the names of the categories.
-    fn expert_entries(&self, g: &OptTab, shown: &BTreeSet<&str>) -> Vec<Entry> {
-        let of = |o: &&Opt| self.holds(g, o) && self.is_of_use(o) && !self.left_out(o) && !self.is_elsewhere(o) && !shown.contains(o.key.as_str());
-        let mut places = self.at_places(self.world.options.iter().filter(of), |o| self.category_of(o), |o| self.lines_in(g, o));
-        if g.name == GENERAL {
-            let program = self.theirs(wusel_options::Category::General.key());
-            let more: Vec<Entry> = self.strict_entries().into_iter().chain(self.places_entry()).chain(self.where_it_lives()).chain(self.first_day_entry()).collect();
-            match places.iter_mut().find(|p| p.1 == program) {
-                Some(p) => p.2.extend(more),
-                None => places.insert(0, (0, program, more)),
-            }
-        } else if self.world.numbers.iter().any(|n| n.tag == g.name) {
-            let values = self.opener(&format!("values:{}", g.name), &self.t("numbers"), &self.t("numbers-help"));
-            places.push((usize::MAX, self.t("options-values"), vec![values]));
-        }
-        self.flat(places)
-    }
-
-    fn lines_in(&self, g: &OptTab, o: &Opt) -> Vec<Entry> {
-        if self.is_menu(o) { self.menu_lines(o) } else { vec![self.with_games(g, o)] }
-    }
-
-    /// The line of an option in this group. In that of all matches it says for which games it is, if not
-    /// for all that are here.
-    fn with_games(&self, g: &OptTab, o: &Opt) -> Entry {
-        let (e, have) = (self.line_of(o), self.world.have());
-        let every = o.games.is_empty() || have.iter().all(|g| o.games.contains(g));
-        if g.name != MATCH || !self.only_game().is_empty() || every {
-            return e;
-        }
-        let of: Vec<GameId> = have.into_iter().filter(|g| o.games.contains(g)).collect();
-        Entry { name: format!("{} ({})", e.name, Menu::badges(&of)).into(), ..e }
     }
 
     fn news_entry(&self) -> Option<Entry> {
@@ -1092,48 +1018,29 @@ impl Menu {
     }
 
     pub(crate) fn options(&self) -> Page {
-        let (groups, open) = (self.option_tabs(), self.open_tab());
+        let (places, open) = (self.option_places(), self.open_place());
         let (finding, changed) = (self.finding(), self.at.options.changed);
-        if self.is_page_of_four() && !finding && !changed {
-            let mut parts = self.option_parts();
-            let at = parts.iter().position(|p| p.0 == self.at.options.part).unwrap_or(0);
-            let names: Vec<String> = parts.iter().map(|p| p.0.clone()).collect();
-            let entries = if parts.is_empty() { Vec::new() } else { self.tried_last(parts.swap_remove(at).1, "tries-band") };
-            let game = self.world.over.map_or(String::new(), |g| self.t(&format!("game-{}", tag(g))));
-            let mut p = self.options_page("options", "options", entries, NO_HITS).note(&game);
-            if names.len() > 1 {
-                p = p.with("tabs", Body::Pick(Pick { tabs: true, ..self.pick("category", "options-category", names, at) })).opening("category");
-            }
-            let mut more: Vec<Item> = self.to_help().into_iter().chain([self.small("sources", "sources", None)]).collect();
-            if !self.world.presets.is_empty() {
-                more.push(self.small("presets", "presets", None));
-            }
-            more.extend(self.to_minds());
-            return self.with_tries(p).with("more", self.small_items("options-more", more));
-        }
-        let (entries, none) = match open {
+        let (entries, none) = match () {
             _ if finding => (self.found_options(), NO_HITS),
-            Some(g) if !changed => (self.tried_last(self.group_entries(g), "tries-band"), NO_HITS),
-            _ => (self.changed_options(), ("options-unchanged", "options-unchanged-text")),
+            _ if changed => (self.changed_options(), ("options-unchanged", "options-unchanged-text")),
+            _ => (self.tried_last(self.place_entries(&open), "tries-band"), NO_HITS),
         };
         let game = self.world.over.map_or(String::new(), |g| self.t(&format!("game-{}", tag(g))));
-        let mut p = self.options_page("options", "options", entries, none).note(&game);
+        let p = self.with_tries(self.options_page("options", "options", entries, none).note(&game));
         // (one more while somebody types or looks at what is changed, so that it says what the list is)
-        let mut names: Vec<String> = groups.iter().map(|g| self.group_name(g)).collect();
-        let at = groups.iter().position(|g| open.is_some_and(|o| o.name == g.name)).unwrap_or(0);
-        let at = if finding || changed { names.len() } else { at };
+        let mut names: Vec<String> = places.iter().map(|p| p.1.clone()).collect();
+        let at = if finding || changed { names.len() } else { places.iter().position(|p| p.0 == open).unwrap_or(0) };
         if finding || changed {
             names.push(self.t(if finding { "options-found" } else { "options-changed" }));
         }
-        if names.len() > 1 {
-            p = p.with("tabs", Body::Pick(Pick { tabs: true, ..self.pick("category", "options-category", names, at) })).opening("category");
-        }
+        let heads = places.iter().enumerate().filter_map(|(n, p)| Some((n, p.2.as_deref()?.into()))).collect();
+        let p = p.with("tabs", Body::Pick(Pick { tabs: true, heads, ..self.pick("category", "options-category", names, at) })).opening("category");
         let mut more: Vec<Item> = self.to_help().into_iter().chain([self.small("sources", "sources", None)]).collect();
         if !self.world.presets.is_empty() {
             more.push(self.small("presets", "presets", None));
         }
         more.extend(self.to_minds());
-        self.with_tries(p).with("more", self.small_items("options-more", more))
+        p.with("more", self.small_items("options-more", more))
     }
 
     /// A few options that belong together.
@@ -1162,37 +1069,27 @@ impl Menu {
 
     pub(crate) fn on_options(&mut self, ui: &mut Ui, e: &Event, name: &str) {
         match (&e.what, name) {
-            (What::Choose(n), "category") if self.is_page_of_four() => {
-                if let Some((part, _)) = self.option_parts().into_iter().nth(*n) {
-                    self.at.options = Options { part, group: std::mem::take(&mut self.at.options.group), ..Options::default() };
-                }
-            }
             (What::Choose(n), "category") => {
                 // (whoever is at what was found stays there)
-                if let Some(group) = self.option_tabs().get(*n).map(|g| g.name.clone()) {
+                if let Some(group) = self.option_places().into_iter().nth(*n).map(|p| p.0) {
                     self.at.options = Options { group, ..Options::default() };
                 }
             }
             (What::Press, "category") => self.over(ui, Some(e.seat), Place::At(e.id), Over::Choose(name.into(), e.seat)),
-            (What::Choose(n), "preset") => self.preset_chosen(ui, *n),
             (What::Switch(on), "strict") => self.be_strict(*on),
             (What::Switch(on), "strict-campaigns") => self.choose_campaign_preset(if *on { wusel_options::VANILLA } else { self.usual_for_campaigns() }),
-            (What::Press, "experts") => self.at.options.experts ^= true,
+            // (the line can be set at once, and what was looked for is still there)
+            (What::Press, _) if name.starts_with("try:") => self.set_option(ui, "experimental", 1),
+            (What::Press, _) if name.starts_with("at-match:") => self.open(ui, if self.world.setup.is_some() { "free" } else { "maps" }),
             (What::Press, "changes") => (self.at.options.changed, self.at.options.text) = (true, String::new()),
             (What::Press, _) if name.starts_with("values:") => self.show_numbers_of(ui, &name[7..]),
             (w, _) if name.starts_with("all:") => self.turn_together(ui, &name[4..], w),
             (What::Press, _) if name.starts_with("topic:") => self.open_topic(ui, &name[6..]),
             (What::Text(t), "search") => self.at.options.text = t.clone(),
             (What::Press, "install") => self.out(Out::Install),
-            (What::Press, "edition" | "places") => self.open(ui, if name == "places" { "places" } else { "edition" }),
+            (What::Press, "places") => self.open(ui, "places"),
             (What::Press, "report") => self.out(Out::AskReport),
             (What::Press, "report-waiting") => self.over(ui, None, Place::Center, Over::ReportWaiting),
-            (What::Press, "keep-beside") => {
-                let k = &self.world.keeping;
-                let text = self.tw("ask-beside-text", &[("folder", &k.beside), ("old", &k.here)]);
-                let q = Question { text, ..self.question("ask-beside", "", &["no", "beside-yes"]) };
-                self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::KeepBeside])));
-            }
             (What::Press, "to-replay") => {
                 let q = self.question("to-replay", "ask-to-replay", &["no", "to-replay"]);
                 self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::ToReplay])));

@@ -381,9 +381,11 @@ fn groups() -> Vec<OptTab> {
     let of = |name: &str, first: &[(&str, &[&str])]| OptTab { name: name.into(), first: named(first), more: Vec::new() };
     let rules: [(&str, &[&str]); 2] = [("start", &["start_kind", "start_choose"]), ("players", &["guests"])];
     vec![
-        of("general", &[("", &["hints"]), ("picture", &["zoom"]), ("sound", &["music", "effects"]), ("controls", &["repeat"]), ("program", &["updates", "widelands"])]),
-        of("s2", &[("play", &["swamp"])]),
-        of("s4", &[("picture", &["hd"]), ("play", &["carriers"])]),
+        of("general", &[("", &["hints", "updates", "widelands"])]),
+        of("screen", &[("", &["zoom", "music", "effects"])]),
+        of("steering", &[("", &["repeat"])]),
+        of("s2", &[("", &["swamp"])]),
+        of("s4", &[("", &["hd", "carriers"])]),
         OptTab { more: ["speed", "settlers", "handicap", "start_time", "start_apart", "start_secret"].map(String::from).to_vec(), ..of("match", &rules) },
     ]
 }
