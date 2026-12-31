@@ -56,8 +56,8 @@ pub trait Timeline {
     fn has_handle(&self) -> bool {
         false
     }
-    /// Nobody has needed it since the match was loaded: it does not come by itself.
-    fn waits(&self) -> bool {
+    /// It is there all the time, until somebody puts it away.
+    fn always(&self) -> bool {
         false
     }
     /// Something else on the screen opens it: closed there is nothing of it, not even for fingers.
@@ -218,6 +218,10 @@ impl Timeline for Watched<'_> {
         self.0.paused() || self.0.ended()
     }
 
+    fn always(&self) -> bool {
+        true
+    }
+
     fn stands(&self) -> bool {
         self.0.paused() || self.0.ended()
     }
@@ -363,7 +367,7 @@ const CLOSE: Id = id("bar-close");
 const SMALLER: f32 = 0.75;
 /// Seconds a slider has to rest before the match jumps there.
 const REST: f64 = 0.15;
-/// Seconds the bar stays when nobody needs it any more.
+/// Seconds the bar stays when nobody needs it any more, unless it is there all the time.
 const LINGER: f64 = 4.0;
 /// So near to the upper edge, in units, the pointer calls it.
 const EDGE: f32 = 70.0;
@@ -394,13 +398,15 @@ pub struct Playback {
     /// Somebody has put it away; it comes back when the pointer comes to its edge again (`true`: it has not been
     /// away from there since), or by its key.
     away: Option<bool>,
+    /// They have done so and not asked for it since: it comes and goes, even where it would be there all the time.
+    dismissed: bool,
     /// The list of people to look at is open.
     chooses: bool,
     /// Fingers that began there.
     fingers: Vec<u64>,
     /// One of the people here steers it with keys or a controller.
     focus: Option<usize>,
-    /// When somebody was there last: it is only shown then, so that more of the land is seen.
+    /// When somebody was there last: without [`Timeline::always`] it is only shown then, so that more of the land is seen.
     used: f64,
     /// The size of the window.
     size: (u32, u32),
@@ -634,6 +640,7 @@ impl Playback {
             land: [0.0; 2],
             covered: false,
             away: None,
+            dismissed: false,
             chooses: false,
             fingers: Vec::new(),
             focus: None,
@@ -705,6 +712,12 @@ impl Playback {
         } else {
             v.contexts()
         }
+    }
+
+    /// All of it is there, not only a handle.
+    #[cfg(test)]
+    pub fn is_shown(&self) -> bool {
+        self.shown.as_ref().is_some_and(|s| s.open)
     }
 
     /// There is nothing of it on the screen.
@@ -825,6 +838,7 @@ impl Playback {
             Action::PutAway => v.put_away(),
             Action::ReplayBar if self.focus == Some(seat) => self.close(v),
             Action::ReplayBar => {
+                self.dismissed = false;
                 v.enter();
                 self.hold(v, seat, hints);
             }
@@ -862,6 +876,7 @@ impl Playback {
         let wanted = n.map_or(id(name), |n| id(name).at(n));
         (self.used, self.away) = (self.clock, None);
         if wanted == HANDLE {
+            self.dismissed = false;
             v.open();
             return true;
         }
@@ -903,7 +918,7 @@ impl Playback {
     fn put_away(&mut self, v: &mut dyn Timeline) {
         while v.step_back() {}
         v.leave();
-        (self.focus, self.chooses, self.away) = (None, false, Some(true));
+        (self.focus, self.chooses, self.away, self.dismissed) = (None, false, Some(true), true);
     }
 
     /// One step back: at last to the land.
@@ -932,9 +947,6 @@ impl Playback {
             Some(false) if self.is_near() => self.away = None,
             _ => {}
         }
-        if v.waits() && !self.has_pointer() && self.fingers.is_empty() && !self.is_near() && self.focus.is_none() {
-            self.used = self.clock - 2.0 * LINGER;
-        }
         v.tend();
         if self.covered {
             let low = self.low;
@@ -952,7 +964,7 @@ impl Playback {
             match e.what {
                 What::Press if e.id == HANDLE => {
                     v.open();
-                    (self.used, self.away) = (self.clock, None);
+                    (self.used, self.away, self.dismissed) = (self.clock, None, false);
                 }
                 What::Press if e.id == WHOM => self.choose_whom(v),
                 What::Press if e.id == CLOSE => self.put_away(v),
@@ -1028,7 +1040,8 @@ impl Playback {
         let menu = v.menu();
         let place = self.place();
         let hover = self.hover(v, length);
-        let stays = self.chooses || v.stays() || !list.is_empty() || !menu.is_empty() || !news.is_empty() || self.focus.is_some() || self.goal.is_some();
+        let always = v.always() && !self.dismissed;
+        let stays = always || self.chooses || v.stays() || !list.is_empty() || !menu.is_empty() || !news.is_empty() || self.focus.is_some() || self.goal.is_some();
         if self.has_pointer() || !self.fingers.is_empty() || self.is_near() || stays {
             self.used = self.clock;
         }

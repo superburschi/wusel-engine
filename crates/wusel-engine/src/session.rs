@@ -162,15 +162,14 @@ impl Session {
 
     fn alone(game: Match, crew: Crew, me: u8, desk: Desk) -> Session {
         let game = Box::new(alone(game, crew));
-        let past = Turn::waiting(&game);
-        Session::Local { game, pending: Vec::new(), begun: None, me, desk, chat: Vec::new(), past }
+        Session::Local { game, pending: Vec::new(), begun: None, me, desk, chat: Vec::new(), past: None }
     }
 
     /// Another match in place of the running one. False in a network game.
     pub fn replace(&mut self, saved: Loaded) -> bool {
         let Session::Local { game, pending, begun, desk, past, .. } = self else { return false };
         **game = alone(saved.game, saved.crew);
-        (*desk, *past) = (saved.desk, Turn::waiting(game));
+        (*desk, *past) = (saved.desk, None);
         pending.clear();
         *begun = None;
         true
@@ -894,6 +893,29 @@ impl Session {
             Hearers::One(p) => tr!("chat-to-one", name = self.player_names().remove(p).unwrap_or_else(|| p.to_string()).as_str()),
             Hearers::These(all) => tr!("chat-to-one", name = tr!("chat-some", n = all.len()).as_str()),
         }
+    }
+
+    /// The same within a line.
+    pub fn hearers_in_line(&self, to: &Hearers) -> String {
+        match to {
+            Hearers::All => tr!("chat-for-all"),
+            Hearers::Allies => tr!("chat-for-allies"),
+            Hearers::One(p) => tr!("chat-for-one", name = self.player_names().remove(p).unwrap_or_else(|| p.to_string()).as_str()),
+            Hearers::These(all) => tr!("chat-for-some", n = all.len()),
+        }
+    }
+
+    /// Whom a line was for, in the same words, if not for everybody.
+    pub fn whom(&self, line: &Line) -> Option<String> {
+        use crate::ui::news::Audience;
+        let to = match (self.audience(line), &line.to[..]) {
+            (Audience::All, _) => return None,
+            (_, [one]) if self.players_here().contains(one) => return Some(tr!("chat-for-you")),
+            (Audience::Allies, _) => Hearers::Allies,
+            (_, [one]) => Hearers::One(*one),
+            (_, some) => Hearers::These(some.to_vec()),
+        };
+        Some(self.hearers_in_line(&to))
     }
 
     /// Somebody at this machine has said it.

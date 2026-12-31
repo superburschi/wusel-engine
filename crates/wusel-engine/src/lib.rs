@@ -3276,7 +3276,8 @@ fn without_window(args: Args) -> Result<()> {
             }
             t.frame(0.0, args.size);
             if let Some(many) = pictures_to_measure() {
-                // (the bar of a replay goes away by itself)
+                // (without the bar of a replay)
+                t.covered = true;
                 (0..150).for_each(|_| drop(t.frame(0.1, args.size)));
                 let (mut x, start) = (0.0, t.node_at(0, args.size.0 as f32 / 2.0, args.size.1 as f32 / 2.0));
                 return simple::measure(&gpu, format, args.size, many, |what| match what {

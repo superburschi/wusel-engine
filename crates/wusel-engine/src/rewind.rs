@@ -30,10 +30,8 @@ pub struct Turn {
     /// And below it the list of the ways the match has gone, or of what whoever cheats can do.
     ways: bool,
     cheats: bool,
-    /// Somebody has cheated in it: the bar is there without being asked for.
+    /// Somebody has cheated in it, now or before it was saved: the bar is there all the time without being asked for.
     cheated: bool,
-    /// It goes on from a savegame, and nobody has needed the bar since then.
-    waits: bool,
     /// Somebody wants to see how everybody does.
     compares: bool,
     /// Whom they look at, if they may look at others; and whom they want to see now.
@@ -77,13 +75,7 @@ impl Turn {
         past.is_watched = crate::session::is_watched();
         let (moments, lab) = (Moments::default(), Lab::default());
         let (looks, look) = (None, None);
-        Turn { past, open: false, ways: false, cheats: false, cheated: false, waits: false, compares: false, looks, look, sight: false, seen: false, plays_on: false, ahead: 0, moments, lab, stop: false, wanted: false, speed: None, strip: false }
-    }
-
-    /// For a match that goes on from a savegame: if somebody has cheated in it before, the bar is there, but it waits
-    /// until it is needed.
-    pub fn waiting(game: &Live) -> Option<Box<Turn>> {
-        game.cheats().used().then(|| Box::new(Turn { open: true, cheated: true, waits: true, ..Turn::new(game) }))
+        Turn { past, open: false, ways: false, cheats: false, cheated: false, compares: false, looks, look, sight: false, seen: false, plays_on: false, ahead: 0, moments, lab, stop: false, wanted: false, speed: None, strip: false }
     }
 
     /// After a tick that was played. True: somebody has waited for this, the match stands still now.
@@ -309,7 +301,8 @@ impl Session {
     /// and the panel wait until somebody opens them.
     pub fn see_all(&mut self) {
         if let Session::Local { past: Some(turn), .. } = self {
-            (turn.open, turn.lab.open) = (false, false);
+            // (that there are cheats is no news here)
+            (turn.open, turn.lab.open, turn.cheated) = (false, false, true);
         }
         let Session::Local { pending, me, .. } = self else { return };
         pending.extend([Trick::Switch(true), Trick::Sight(true)].map(|t| (*me, Order::Cheat(t))));
@@ -467,15 +460,15 @@ impl Timeline for Hand<'_> {
     }
 
     fn open(&mut self) {
-        (self.turn.open, self.turn.waits) = (true, false);
+        self.turn.open = true;
     }
 
     fn gone(&mut self) {
         self.leave();
     }
 
-    fn waits(&self) -> bool {
-        self.turn.waits
+    fn always(&self) -> bool {
+        self.turn.cheated
     }
 
     fn has_strip(&self) -> bool {
@@ -489,7 +482,7 @@ impl Timeline for Hand<'_> {
 
     /// (Whoever looks back has to see that they do.)
     fn stays(&self) -> bool {
-        *self.paused && !self.turn.waits || self.turn.past.is_back() || self.turn.lab.open || self.turn.looks.is_some_and(|l| l.is_some())
+        *self.paused || self.turn.past.is_back() || self.turn.lab.open || self.turn.looks.is_some_and(|l| l.is_some())
     }
 
     fn stands(&self) -> bool {
@@ -661,7 +654,6 @@ impl Timeline for Hand<'_> {
     }
 
     fn press(&mut self, control: Control) {
-        self.turn.waits = false;
         match control {
             Control::Pause => {
                 *self.paused ^= true;
@@ -729,7 +721,7 @@ impl Timeline for Hand<'_> {
     }
 
     fn enter(&mut self) {
-        (self.turn.open, self.turn.waits) = (true, false);
+        self.turn.open = true;
     }
 
     /// (What somebody has in hand first, then the list, then the panel.)
@@ -755,7 +747,6 @@ impl Timeline for Hand<'_> {
     }
 
     fn tend(&mut self) {
-        self.turn.waits &= *self.paused;
         self.turn.past.tend();
         if self.turn.plays_on {
             let (past, live) = self.both();
@@ -781,6 +772,9 @@ impl Timeline for Hand<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gpu::Gpu;
+    use crate::home::playback::{Playback, Watched};
+    use winit::event::WindowEvent;
     use crate::replay::{FileStore, Recorder, Store, Viewer};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
@@ -797,27 +791,76 @@ mod tests {
         Some(Match::from(Game::from_map(&wusel_game::randmap::open_map(&map).ok()?, rules).ok()?))
     }
 
-    /// The bar does not come by itself after somebody has loaded a match with cheats in it, not even while it is paused.
+    /// The bar of time, after so many seconds in which nobody has touched anything.
+    fn wait(bar: &mut Playback, time: &mut dyn Timeline, seconds: u32) -> bool {
+        (0..seconds * 4).for_each(|_| bar.frame(time, 0.25, (1920, 1080)));
+        bar.is_shown()
+    }
+
+    fn a_bar() -> Option<Playback> {
+        let gpu = Gpu::new(None, Gpu::instance(None)).ok()?;
+        Some(Playback::new(&gpu, wgpu::TextureFormat::Rgba8UnormSrgb))
+    }
+
+    fn mouse(bar: &mut Playback, time: &mut dyn Timeline, x: f64, y: f64) {
+        let position = winit::dpi::PhysicalPosition::new(x, y);
+        bar.window_event(time, &WindowEvent::CursorMoved { device_id: winit::event::DeviceId::dummy(), position }, false);
+    }
+
+    /// With cheats the bar is there all the time, in a match that was loaded with them, too, until somebody puts it away.
     #[test]
-    fn a_loaded_match_begins_without_the_bar() {
-        let Some(mut game) = small() else {
-            eprintln!("no game data: skipped");
+    fn with_cheats_the_bar_stays() {
+        let (Some(mut game), Some(mut bar)) = (small(), a_bar()) else {
+            eprintln!("no game data, or nothing to draw with: skipped");
             return;
         };
         game.play_alone(true);
+        let mut cheated = game.clone();
+        cheated.step(&[(1, Order::Cheat(Trick::Switch(true)))]);
         let loaded = |game: Match| Session::loaded(crate::savegame::Loaded { game, crew: Default::default(), texture_set: 0, desk: Default::default() }, 1);
-        let mut paused = true;
-        assert!(loaded(game.clone()).timeline(&mut paused).is_none());
-        game.step(&[(1, Order::Cheat(Trick::Switch(true)))]);
-        let mut session = loaded(game);
+        let mut session = loaded(cheated);
+        let mut paused = false;
         session.keep_past();
         let mut time = session.timeline(&mut paused).unwrap();
-        time.tend();
-        assert!(time.is_open() && time.waits() && !time.stays());
-        // somebody plays on and pauses it then: that is theirs
+        assert!(wait(&mut bar, &mut *time, 1) && wait(&mut bar, &mut *time, 60));
+        // somebody puts it away: it only comes for a while when they go to its edge, or for good when they ask for it
+        assert!(bar.press(&mut *time, "bar-close", None));
+        assert!(!wait(&mut bar, &mut *time, 60));
+        mouse(&mut bar, &mut *time, 960.0, 600.0);
+        assert!(!wait(&mut bar, &mut *time, 1));
+        mouse(&mut bar, &mut *time, 960.0, 5.0);
+        assert!(wait(&mut bar, &mut *time, 1));
+        mouse(&mut bar, &mut *time, 960.0, 600.0);
+        assert!(wait(&mut bar, &mut *time, 1) && !wait(&mut bar, &mut *time, 10));
+        assert!(bar.press(&mut *time, "bar", None));
+        assert!(wait(&mut bar, &mut *time, 60));
+    }
+
+    /// Without cheats the bar never comes by itself: while the match stands still its clock opens it, and it goes again.
+    #[test]
+    fn without_cheats_the_bar_waits() {
+        let (Some(mut game), Some(mut bar)) = (small(), a_bar()) else {
+            eprintln!("no game data, or nothing to draw with: skipped");
+            return;
+        };
+        game.play_alone(true);
+        let mut session = Session::local(game, 1);
+        session.have_past();
+        for stands in [false, true, false] {
+            let mut paused = stands;
+            let mut time = session.timeline(&mut paused).unwrap();
+            mouse(&mut bar, &mut *time, 960.0, 5.0);
+            assert!(!wait(&mut bar, &mut *time, 10), "{stands}");
+        }
+        let mut paused = true;
+        let mut time = session.timeline(&mut paused).unwrap();
+        mouse(&mut bar, &mut *time, 960.0, 600.0);
+        assert!(bar.press(&mut *time, "bar", None));
+        assert!(wait(&mut bar, &mut *time, 60), "as long as it stands still");
         time.press(Control::Pause);
+        assert!(!wait(&mut bar, &mut *time, 10));
         time.press(Control::Pause);
-        assert!(time.stands() && !time.waits() && time.stays());
+        assert!(!wait(&mut bar, &mut *time, 10));
     }
 
     /// Until the picture is where the bar says, as frames of a window do it.
@@ -846,7 +889,13 @@ mod tests {
         session.try_things(true);
         session.see_all();
         assert_eq!(session.aids(), Some(Aids::default()));
-        let mut paused = false;
+        let (mut paused, mut acc) = (false, 0.0);
+        // (its cheats are no reason to open anything)
+        for _ in 0..3 {
+            session.keep_past();
+            session.advance_with(200.0, &mut acc, |_, _| {});
+        }
+        assert!(session.running().cheats().used() && session.aids() == Some(Aids::default()));
         session.has_strip(true);
         assert!(session.timeline(&mut paused).is_some_and(|t| !t.is_open() && t.has_strip() && t.sheet().is_none()));
         session.turn_aid(false);
@@ -1006,6 +1055,13 @@ mod tests {
             v.advance(250.0, &mut part, |_, _| {});
         }
         assert_eq!((v.tick(), v.game().state_hash(), v.desyncs()), (end, hash, 0));
+        // its bar is there all the time, while it goes on, too
+        if let Some(mut bar) = a_bar() {
+            v.go_to(0);
+            assert!(wait(&mut bar, &mut Watched(&mut v), 1) && wait(&mut bar, &mut Watched(&mut v), 30));
+            assert!(!Watched(&mut v).stays() && bar.press(&mut Watched(&mut v), "bar-close", None));
+            assert!(!wait(&mut bar, &mut Watched(&mut v), 30));
+        }
 
         // and the first one is still there
         press(&mut session, &mut paused, Control::Ways);
