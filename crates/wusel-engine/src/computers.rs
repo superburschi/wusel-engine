@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn a_plan_has_a_name_in_every_language() {
         crate::home::minds::install();
-        for id in ["plan-romans", "plan-romans-middle", "plan-romans-full", "plan-vikings-food", "plan-vikings-mana"] {
+        for id in ["layers", "plan-romans", "plan-romans-middle", "plan-romans-full", "plan-vikings-food", "plan-vikings-mana"] {
             let c = Computer::new(id, 3);
             let about = ai::find(&c).expect("it is there").about().clone();
             assert!(crate::tr::has(&format!("page-ai-{id}-name")), "{id}");
