@@ -19,9 +19,9 @@ use wusel_ui::{
 
 /// The page of the program.
 pub(super) const OURS: &str = "https://github.com/wusel-engine/wusel-engine";
-/// Where players and makers talk with each other.
 /// The page about it, for players.
 pub(super) const SITE: &str = "https://wusel.warpzone.gg";
+/// Where players and makers talk with each other.
 pub const DISCORD: &str = "https://discord.gg/fzqeXfgyVQ";
 
 /// Whose the main menu is, by the names of the texts: as it was in the old game, the game's own menu

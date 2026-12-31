@@ -79,6 +79,8 @@ fn is_waiting(o: &Opt) -> bool {
 
 /// What the match in Settlers IV looks like: as in the original, or ours.
 const LOOKS: &str = "overview";
+/// Whose the main menu is.
+const MENU: &str = "menu";
 
 impl Menu {
     // ---- one option ----
@@ -97,14 +99,39 @@ impl Menu {
         // (where all is about Settlers IV, what it shares with others has nothing to say either)
         let waits = is_waiting(o) || self.is_page_of_four() && wusel_options::WAITING.contains(&&*o.key);
         // (what somebody has switched on in the match can be switched off here)
-        let chosen = o.presets.is_none() && o.value != 0;
+        let chosen = o.presets.is_none() && o.value != 0 && o.key != "test_versions";
         (is_trial(o) && !chosen || waits) && !self.experiments()
     }
 
+    /// The button that shows what is still being tried out, or hides it: at the same place on every page that has such things.
+    pub(crate) fn with_tries(&self, p: Page) -> Page {
+        let Some(on) = self.switched("experimental") else { return p };
+        let help = self.world.options.iter().find(|o| o.key == "experimental").map_or(String::new(), |o| self.option_help(o, 1));
+        let name = self.t(if on { "tries-on" } else { "tries-off" });
+        let one = Item { rank: Rank::Small, sign: Some(Sign::Trial), help: help.into(), ..Item::new(self.id(TRIES), &name) };
+        p.with(TRIES, Body::Items(Items { chosen: on.then_some(0), ..Items::new("tries-one", vec![one]) }))
+    }
+
+    /// Whoever asks for what is still being tried out has it below all others, under a band that says so.
+    pub(crate) fn tried_last(&self, all: Vec<Entry>, band: &str) -> Vec<Entry> {
+        let is_tried = |e: &Entry| matches!(e.mark, Some((Sign::Trial, _)));
+        if self.switched("experimental") != Some(true) || !all.iter().any(is_tried) {
+            return all;
+        }
+        let (tried, rest): (Vec<Entry>, Vec<Entry>) = all.into_iter().partition(is_tried);
+        // (a heading with nothing below it goes)
+        let empty: Vec<bool> = (0..rest.len()).map(|n| matches!(rest[n].value, Value::Head) && rest.get(n + 1).is_none_or(|e| matches!(e.value, Value::Head))).collect();
+        let mut out: Vec<Entry> = rest.into_iter().zip(empty).filter(|e| !e.1).map(|e| e.0).collect();
+        out.push(Entry { mark: Some((Sign::Trial, "".into())), ..self.head(TRIES, &self.t(band)) });
+        out.extend(tried.into_iter().map(|e| Entry { mark: None, ..e }));
+        out
+    }
+
     /// Whoever looks for something by its name finds it also while it is only being tried out, with the sign for that, and can
-    /// turn it on. (What waits for Settlers IV does nothing there as long as nobody has asked for such things.)
+    /// turn it on. (What waits for Settlers IV does nothing there as long as nobody has asked for such things, and neither
+    /// do test versions.)
     fn can_be_tried(&self, o: &Opt) -> bool {
-        is_trial(o) && !wusel_options::WAITING.contains(&&*o.key)
+        is_trial(o) && o.key != "test_versions" && !wusel_options::WAITING.contains(&&*o.key)
     }
 
     /// People to play that nobody is offered now.
@@ -113,21 +140,29 @@ impl Menu {
         self.world.host() && !s.campaign && self.world.options.iter().any(of)
     }
 
-    /// Whether to show it: said in a few words, with what that means.
-    pub(crate) fn ask_experiments(&mut self, ui: &mut Ui, page: Id) {
+    /// Whether to show it: said in a few words, with what that means. `wanted`: the option and its value that somebody has
+    /// pressed; the question is about that then, and a yes chooses it.
+    pub(crate) fn ask_experiments(&mut self, ui: &mut Ui, page: Id, wanted: Option<(&'static str, usize)>) {
         if let Some(sheet) = self.sheets.iter().find(|s| s.id == page).map(|s| s.id) {
             self.close(ui, sheet);
         }
         let Some(o) = self.world.options.iter().find(|o| o.key == "experimental") else { return };
-        let (title, text) = (self.option_name(o), self.option_help(o, 0));
-        let q = Question { title, text, ..self.question("", "", &["back", "experimental-on"]) };
-        self.over(ui, None, Place::Center, Over::Ask(q, Then::Experiments));
+        let q = match wanted {
+            None => Question { title: self.option_name(o), text: self.option_help(o, 0), ..self.question("", "", &["back", "experimental-on"]) },
+            Some((what, _)) => self.question(if what == MENU { "tries-menu" } else { "tries-look" }, if what == MENU { "tries-menu-text" } else { "tries-look-text" }, &["back", "tries-choose"]),
+        };
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Experiments(wanted)));
     }
 
     /// Somebody wants to see it. Who asked for that beside a match has it there at once, whatever
     /// their preset says.
-    pub(crate) fn show_experiments(&mut self, ui: &mut Ui) {
+    pub(crate) fn show_experiments(&mut self, ui: &mut Ui, wanted: Option<(&'static str, usize)>) {
         self.set_option(ui, "experimental", 1);
+        match wanted {
+            Some((MENU, way)) => return self.choose_menu(ui, way),
+            Some((key, value)) => return self.set_option(ui, key, value as i32),
+            None => {}
+        }
         if self.plan_now().is_none() {
             return;
         }
@@ -378,7 +413,7 @@ impl Menu {
         let value = self.world.options.iter().find(|o| o.key == key).and_then(|o| self.new_value(o, what));
         if let Some(v) = value {
             if self.world.options.iter().any(|o| o.key == key && self.is_shut(o, v)) {
-                return self.ask_experiments(ui, Id::NONE);
+                return self.ask_experiments(ui, Id::NONE, Some((LOOKS, 0)));
             }
             self.set_option(ui, key, v);
         }
@@ -712,7 +747,7 @@ impl Menu {
             return;
         }
         if self.is_old_menu(way) && !self.experiments() {
-            return self.ask_experiments(ui, Id::NONE);
+            return self.ask_experiments(ui, Id::NONE, Some((MENU, way)));
         }
         // (what somebody has chosen for the other games stays as it is)
         let four = self.is_page_of_four();
@@ -737,7 +772,8 @@ impl Menu {
 
     /// What is chosen in the line of another option.
     fn is_elsewhere(&self, o: &Opt) -> bool {
-        o.key == "menus_drawn" && self.world.options.iter().any(|m| self.is_menu(m))
+        // (and this one has a button of its own on the page)
+        o.key == "experimental" || o.key == "menus_drawn" && self.world.options.iter().any(|m| self.is_menu(m))
     }
 
     /// The line of an option, as it is now.
@@ -844,7 +880,7 @@ impl Menu {
         // (over a match also those of other games: their heading says so)
         let only = self.world.alone().map_or("", tag);
         let mut hits: Vec<&Opt> = self.world.options.iter().filter(|x| self.fits_game(x, only) && (!self.left_out(x) || self.can_be_tried(x))).filter(hit).collect();
-        if let Some(n) = hits.iter().position(|o| self.is_elsewhere(o)) {
+        if let Some(n) = hits.iter().position(|o| o.key != "experimental" && self.is_elsewhere(o)) {
             hits.remove(n);
             if !hits.iter().any(|o| self.is_menu(o)) {
                 hits.extend(self.world.options.iter().find(|o| self.is_menu(o)));
@@ -1069,7 +1105,7 @@ impl Menu {
             let mut parts = self.option_parts();
             let at = parts.iter().position(|p| p.0 == self.at.options.part).unwrap_or(0);
             let names: Vec<String> = parts.iter().map(|p| p.0.clone()).collect();
-            let entries = if parts.is_empty() { Vec::new() } else { parts.swap_remove(at).1 };
+            let entries = if parts.is_empty() { Vec::new() } else { self.tried_last(parts.swap_remove(at).1, "tries-band") };
             let game = self.world.over.map_or(String::new(), |g| self.t(&format!("game-{}", tag(g))));
             let mut p = self.options_page("options", "options", entries, NO_HITS).note(&game);
             if names.len() > 1 {
@@ -1080,11 +1116,11 @@ impl Menu {
                 more.push(self.small("presets", "presets", None));
             }
             more.extend(self.to_minds());
-            return p.with("more", self.small_items("options-more", more));
+            return self.with_tries(p).with("more", self.small_items("options-more", more));
         }
         let (entries, none) = match open {
             _ if finding => (self.found_options(), NO_HITS),
-            Some(g) if !changed => (self.group_entries(g), NO_HITS),
+            Some(g) if !changed => (self.tried_last(self.group_entries(g), "tries-band"), NO_HITS),
             _ => (self.changed_options(), ("options-unchanged", "options-unchanged-text")),
         };
         let game = self.world.over.map_or(String::new(), |g| self.t(&format!("game-{}", tag(g))));
@@ -1104,7 +1140,7 @@ impl Menu {
             more.push(self.small("presets", "presets", None));
         }
         more.extend(self.to_minds());
-        p.with("more", self.small_items("options-more", more))
+        self.with_tries(p).with("more", self.small_items("options-more", more))
     }
 
     /// A few options that belong together.
