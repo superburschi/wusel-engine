@@ -3807,7 +3807,6 @@ impl Scene {
         let rows = if self.ui.has_chat() {
             Vec::new()
         } else {
-            let heard = heard;
             self.net.rows(&self.session, &heard, &mut self.ui.text, w)
         };
         self.net.draw(

@@ -747,14 +747,16 @@ fn follow_frames(
     Ok(())
 }
 
-/// For pictures: messages ('|'-separated) at the first player's start; "!…": an attack; "2>Anna>…": what this player says.
+/// For pictures: messages ('|'-separated) at the first player's start; "!…": an attack; "2>Anna>…": what this player says, "2a" to the allies, "2o" only to you.
 pub(crate) fn stage(scene: &mut Scene, all: &str) {
     let at = scene.game().players.first().map(|p| p.start);
     for m in all.split('|') {
         let said: Vec<&str> = m.splitn(3, '>').collect();
         if let (&[by, who, text], Some(tick)) = (&said[..], at.map(|_| scene.game().tick)) {
             scene.ui.script.tick = tick;
-            scene.ui.stage(who, by.parse().unwrap_or(1), text);
+            use crate::ui::news::Audience;
+            let to = if by.ends_with('a') { Audience::Allies } else if by.ends_with('o') { Audience::One } else { Audience::All };
+            scene.ui.stage(who, by.trim_end_matches(['a', 'o']).parse().unwrap_or(1), to, text);
         } else if let (Some(text), Some(at)) = (m.strip_prefix('!'), at) {
             let what = crate::ui::news::About::Event(wusel_game::notices::Notice::Attacked);
             let spot = crate::ui::news::Spot { at, house: None, what, tick: scene.game().tick };

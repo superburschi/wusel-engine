@@ -406,9 +406,10 @@ impl Ui {
         (news.to, news.hearers) = chat.map_or((None, Vec::new()), |c| (c.to, c.all));
     }
 
-    /// For pictures: a line as if somebody had said it.
-    pub fn stage(&mut self, who: &str, by: u8, text: &str) {
-        self.news.chat.push(Said { tick: self.script.tick, who: who.into(), named: who.find(" (").unwrap_or(who.len()), to: if who.contains(" (") { Audience::Allies } else { Audience::All }, by: Some(by), text: text.into() });
+    /// For pictures: a line as if somebody had said it. In brackets behind the name: whom it was for.
+    pub fn stage(&mut self, who: &str, by: u8, to: Audience, text: &str) {
+        let named = who.find(" (").unwrap_or(who.len());
+        self.news.chat.push(Said { tick: self.script.tick, who: who.into(), named, to, by: Some(by), text: text.into() });
         (self.news.staged, self.news.may_write) = (self.news.chat.len(), true);
     }
 

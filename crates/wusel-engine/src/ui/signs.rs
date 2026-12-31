@@ -38,9 +38,7 @@ type Tone = [[f32; 3]; 3];
 pub(super) const GOLD: [u8; 3] = [226, 170, 52];
 /// The same of what is chosen.
 pub(super) const BRIGHT: [u8; 3] = [255, 232, 140];
-pub(super) const ORANGE: [u8; 3] = [240, 138, 30];
 pub(super) const GREEN: [u8; 3] = [110, 214, 70];
-pub(super) const RED: [u8; 3] = [226, 60, 28];
 pub(super) const PALE: [u8; 3] = [206, 204, 180];
 /// The levels of computer players.
 pub(super) const EASY: [u8; 3] = [246, 206, 52];

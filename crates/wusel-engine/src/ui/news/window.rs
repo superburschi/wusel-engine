@@ -186,16 +186,16 @@ fn somebody([x, y]: [f32; 2], at: f32, k: f32) -> f32 {
 /// How far a point is from the sign, negative within.
 fn away_from(sign: Flat, at: [f32; 2]) -> f32 {
     // (who stands behind is not drawn where the one in front is, with a little room around)
-    let behind = |x: f32, front: f32| somebody(at, x, 0.8).max(0.9 - front);
+    let behind = |x: f32, front: f32| somebody(at, x, 0.7).max(0.9 - front);
     match sign {
         Flat::Single => somebody(at, 8.0, 1.0),
         Flat::Allies => {
-            let front = somebody(at, 5.6, 1.0);
-            front.min(behind(11.6, front))
+            let front = somebody(at, 6.2, 1.0);
+            front.min(behind(11.4, front))
         }
         Flat::Everybody => {
             let front = somebody(at, 8.0, 1.0);
-            front.min(behind(3.6, front)).min(behind(12.4, front))
+            front.min(behind(4.5, front)).min(behind(11.5, front))
         }
         _ => {
             let far = |a: (f32, f32), b: (f32, f32)| {
@@ -364,7 +364,7 @@ impl Ui {
         } else if on(Press::Rail) {
             self.news.held = Some(Holds::Rail);
             self.news_pulled(x, y);
-        } else if inside(laid.head, (x, y)) && !laid.buttons[..2].iter().any(|b| inside(*b, (x, y))) {
+        } else if inside(laid.head, (x, y)) && !self.news.drawn.iter().any(|d| inside(d.0, (x, y))) {
             let twice = self.news.pressed.take().is_some_and(|(when, p)| when.elapsed() < TWICE && (x - p.0).hypot(y - p.1) < NEAR);
             if twice {
                 self.news.put_back();
@@ -823,6 +823,37 @@ mod tests {
                 assert!(holds([LEFT, 0.0, screen[0] - LEFT, screen[1]], l.all), "{l:?}");
             }
         }
+    }
+
+    /// Its first line takes it along, two presses bring it back, and the lists in that line can still be chosen.
+    #[test]
+    fn taken_by_its_first_line() {
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
+        ui.screen = (1920, 1080);
+        ui.news.spot = None;
+        let laid = ui.lay_window();
+        let list = [laid.all[0] + 10.0, laid.head[1] + 5.0, 80.0, 30.0];
+        ui.news.laid = Some(laid);
+        ui.news.drawn = vec![(list, Press::Tab(Tab::Chat), None), (laid.rail, Press::Rail, None)];
+        assert!(!ui.window_press(list[0] + 5.0, list[1] + 5.0), "a list is chosen, not the window taken");
+        let (x, y) = (laid.head[0] + 400.0, laid.head[1] + 10.0);
+        assert!(ui.window_press(x, y) && ui.news_pulled(x + 2.0, y));
+        assert_eq!(ui.news.spot, None, "a press moves nothing");
+        assert!(ui.news_pulled(x + 100.0, y - 300.0));
+        let moved = ui.lay_window().all;
+        assert!((moved[0] - laid.all[0] - 100.0).abs() <= 1.0 && (moved[1] - laid.all[1] + 300.0).abs() <= 1.0, "{moved:?}");
+        ui.news.held = None;
+        for _ in 0..2 {
+            assert!(ui.news.spot.is_some() && ui.window_press(x, y));
+        }
+        assert_eq!((ui.news.spot, ui.news.held), (None, None));
+        // the rail: at its upper end is what was first
+        ui.news.rows = 50;
+        assert!(ui.window_press(laid.rail[0] + 1.0, laid.rail[1] + 1.0));
+        assert!(ui.news.back >= 49 - laid.lines && ui.news_pulled(0.0, 1080.0));
+        assert_eq!(ui.news.back, 0);
     }
 
     #[test]

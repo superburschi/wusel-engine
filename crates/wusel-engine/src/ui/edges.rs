@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! On screens larger than the original knew: the side panel of Settlers IV goes on to the lower
-//! edge, and with the option `to_the_edges` the messages take all of that edge beside it.
+//! edge, with the option `to_the_edges` also below the block of numbers.
 
 use super::glance::{CHOSEN, UNDER, outline};
 use super::stone::{Stone, quilt};
@@ -17,8 +17,6 @@ pub const WIDTH: f32 = 210.0;
 const EDGE: f32 = 16.0;
 /// In the picture of a box, what lies outside its thin golden line: left, above, right and below.
 const OUTSIDE: [f32; 4] = [6.0, 3.0, 11.0, 6.0];
-/// How thick that line is.
-pub(super) const LINE: f32 = 3.0;
 /// How thick the bar of brass at its side is.
 const RIM: f32 = 5.0;
 /// The one below the small map, in the picture of that page.
