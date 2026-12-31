@@ -170,6 +170,11 @@ impl Home {
                 self.stop_waiting();
                 None
             }
+            Err(e) if super::settling::is_loaded(file) => {
+                self.stop_waiting();
+                self.finer_failed(&e);
+                None
+            }
             // (somebody else has filled the disk since we looked)
             Err(Error::NoRoom { .. }) if !by_hand => {
                 self.watch_again();
@@ -180,6 +185,15 @@ impl Home {
                 if by_hand { self.watch_again() } else { self.stop_waiting() }
                 Some(why(&e))
             }
+        }
+    }
+
+    /// The program has loaded this file by itself: it is set up like one that somebody waited for.
+    pub(super) fn set_up_loaded(&mut self, source: &str, file: PathBuf) {
+        self.awaited = Some(Awaited { source: source.into(), since: SystemTime::now(), watcher: None, stands: Waits::ForFile, file: None, by_hand: false, told: None });
+        self.hand_over(vec![file], Some(source.into()), false);
+        if let Some(a) = &mut self.awaited {
+            a.by_hand = false;
         }
     }
 

@@ -814,6 +814,11 @@ impl Menu {
         let typed = text.trim().to_string();
         match then {
             Then::Client | Then::Nothing | Then::Away | Then::Cheats | Then::Solid | Then::Buy(..) | Then::Read | Then::StartOver | Then::Desktop => {}
+            Then::Shop(pages) => {
+                if let Some(page) = answer.checked_sub(1).and_then(|n| pages.get(n)) {
+                    self.out(Out::Web(page.to_string()));
+                }
+            }
             Then::Do(all) => all.into_iter().for_each(|o| self.out(o)),
             Then::Odd => {
                 self.world.odd = None;
@@ -823,7 +828,6 @@ impl Menu {
             Then::Wrong(text) => self.report_wrong(ui, &text),
             Then::Source(id) => self.show_source(ui, &id),
             Then::Update => self.take_update(ui),
-            Then::Tried => self.out(if answer == 1 { Out::Quit } else { Out::Install }),
             Then::Offer => self.offer_answered(ui, answer),
             Then::Experiments(wanted) => self.show_experiments(ui, wanted),
             Then::OpenAnyway(campaign, mission) => self.open_anyway(ui, &campaign, &mission, answer == 1),

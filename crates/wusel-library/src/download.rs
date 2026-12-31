@@ -63,6 +63,8 @@ pub struct Want<'a> {
     pub url: &'a str,
     pub hosts: &'a [String],
     pub bytes: u64,
+    /// Empty: its makers do not tell, and `bytes` is only about right. Such a file is `repacked`, and an earlier try goes on
+    /// only if the server says that it is still the same one.
     pub sha256: &'a str,
     /// The server packs the archive anew from time to time, so size and hash
     /// may differ a little; the caller then checks the contents.
@@ -105,8 +107,9 @@ pub fn load(client: &Client, want: Want, part: &Path, watch: &Watch) -> Result<b
             }
             Ok(first) => {
                 file.sync_all()?;
-                let exact = hash_of(&mut file, watch)? == want.sha256.to_lowercase();
-                if exact || want.repacked && first == 0 {
+                let told = !want.sha256.is_empty();
+                let exact = told && hash_of(&mut file, watch)? == want.sha256.to_lowercase();
+                if exact || want.repacked && (first == 0 || !told) {
                     _ = std::fs::remove_file(note_path(part));
                     return Ok(exact);
                 }
@@ -139,7 +142,8 @@ type From = (u64, Option<String>);
 fn continue_from(file: &mut File, want: Want, part: &Path) -> Result<From> {
     let have = file.metadata()?.len();
     let note = std::fs::read(note_path(part)).ok().and_then(|n| serde_json::from_slice::<Note>(&n).ok());
-    if let Some(n) = note.filter(|n| n.url == want.url && n.sha256 == want.sha256 && have > 0 && have <= want.bytes) {
+    let sure = |n: &Note| !want.sha256.is_empty() && have <= want.bytes || n.tag.as_deref().is_some_and(is_strong);
+    if let Some(n) = note.filter(|n| n.url == want.url && n.sha256 == want.sha256 && have > 0 && sure(n)) {
         file.seek(SeekFrom::End(0))?;
         return Ok((have, n.tag));
     }
@@ -147,16 +151,21 @@ fn continue_from(file: &mut File, want: Want, part: &Path) -> Result<From> {
     Ok((0, None))
 }
 
+/// It names exactly these bytes.
+fn is_strong(tag: &str) -> bool {
+    !tag.starts_with("W/")
+}
+
 /// Returns how much of an earlier try was used: none if the site cannot go on
 /// in the middle and sent everything.
 fn transfer(client: &Client, want: Want, file: &mut File, part: &Path, from: From, watch: &Watch) -> Result<u64> {
     let (mut have, tag) = from;
     (watch.progress)(have, want.bytes);
-    if have == want.bytes {
+    if have == want.bytes && !want.sha256.is_empty() {
         return Ok(have);
     }
     watch.check()?;
-    let strong = tag.as_deref().filter(|t| !t.starts_with("W/"));
+    let strong = tag.as_deref().filter(|t| is_strong(t));
     let request = Request { url: want.url, hosts: want.hosts, from: Some((have, strong)), unless: None };
     // without "unless" there is always a file
     let Answer::File(mut body) = client.get(request)? else { return Err(Error::Refused(304)) };

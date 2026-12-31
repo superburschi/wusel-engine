@@ -8,7 +8,13 @@ use super::{
     named,
     shelf::is_strict,
 };
-use crate::{menu::Menu, out::Out, words::plain, world::*};
+use crate::{
+    menu::{Menu, Over, Question, Then},
+    out::Out,
+    thanks::SHOPS,
+    words::plain,
+    world::*,
+};
 use std::rc::Rc;
 use wusel_catalog::campaigns::Kind;
 use wusel_input::action::Action;
@@ -16,7 +22,7 @@ use wusel_match::GameId;
 use wusel_ui::{
     node::{Id, Sign},
     page::*,
-    ui::{Event, Ui, What},
+    ui::{Event, Place, Ui, What},
 };
 
 /// The entries of a game's main menu: what they open, and the word on them.
@@ -119,6 +125,12 @@ pub(crate) const HD: (&str, &str) = ("HD-Patch by WizzardMaker", "https://settle
 /// have its economy, and its own menu opens where its files are.)
 const BESIDE: [GameId; 4] = [GameId::S1, GameId::S2, GameId::S3, GameId::S4];
 
+/// Where a game is sold: with its makers first.
+fn shops_of(t: &str) -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
+    let of = |own: bool| SHOPS.iter().filter(move |s| (s.1 == "Ubisoft") == own);
+    of(true).chain(of(false)).filter(move |s| s.0 == t)
+}
+
 /// What is behind "Single player".
 fn alone(g: GameId, tidy: bool) -> Entries {
     match g {
@@ -169,7 +181,7 @@ impl Menu {
     /// Below the games at the first start: only what the program may do by itself, one step further.
     fn first_questions(&self, p: Page) -> Page {
         match self.to_own_doings() {
-            Some(way) => p.with("more", self.small_items("games-more", vec![way])).with("rules", Body::Options(self.own_doings().into())),
+            Some(_) => p.with("rules", Body::Options(self.own_doings().into())),
             None => p,
         }
     }
@@ -250,48 +262,76 @@ impl Menu {
 
     pub(crate) fn games_page(&self) -> Page {
         let (asks, home) = (self.asks(), self.at_home());
-        let own = self.switched("game_logos") == Some(true);
         let make = |g: &GameId| {
             let t = tag(*g);
             let there = self.world.installed(t);
             let item = Item {
                 badge: badge(t).into(),
-                // (its icon or its name is made from the player's files; whatever has neither gets a sign of ours)
-                pic: if own && there { self.pic(Picture::Game(t.into())) } else { None }.or_else(|| self.pic(Picture::Sign(t.into(), there))),
                 first: home == Some(*g),
                 ..Item::new(self.id(&format!("look:{t}")), &self.t(&format!("game-{t}")))
             };
-            match there {
-                // (which edition it is makes no difference; the page of the sources says it)
-                true if is_on_trial(*g) => Item { note: self.t("experimental").into(), sign: Some(Sign::Trial), ..item },
-                true => item,
-                false => Menu::lock(Item { note: self.t("games-get").into(), help: self.t("games-lacking").into(), ..item }),
+            if !there {
+                return Menu::lock(Item { note: self.t("games-bought").into(), help: self.t("games-lacking").into(), ..item });
             }
+            // (its name is made from the player's files; whatever has none there gets a sign of ours)
+            let own = self.pic(Picture::Game(t.into()));
+            let word = if is_on_trial(*g) { self.t("experimental") } else { String::new() };
+            // (that it is being tried out stands on a ribbon across the picture of its name)
+            let note = if own.is_some() { String::new() } else { word.clone() };
+            let help = Menu::line(&[&item.name, &word]);
+            Item { pic: own.or_else(|| self.pic(Picture::Sign(t.into(), true))), note: note.into(), help: help.into(), ..item }
         };
         let beside: Vec<GameId> = BESIDE.into_iter().filter(|g| self.world.originals.contains(g)).collect();
         let items: Vec<Item> = beside.iter().map(make).collect();
+        let shops: Vec<Item> = beside.iter().filter(|g| !self.world.installed(tag(**g))).filter_map(|g| self.sold(tag(*g))).collect();
         // (at the first start nothing is chosen yet)
         let chosen = self.world.only.filter(|_| !asks).and_then(|g| beside.iter().position(|x| *x == g));
-        let mut p = Page::new("games", "games", &self.t("games"))
-            .note(&self.t(if asks { "games-first" } else { "games-text" }))
-            .with("main", Body::Items(Items { chosen, ..Items::new("game-list", items) }));
+        let mut p = Page::new("games", "games", &self.t("games")).with("main", Body::Items(Items { chosen, ..Items::new("game-list", items) }));
+        if !shops.is_empty() {
+            p = p.with("shops", self.small_items("game-shops", shops));
+        }
         // (who wants everything as it was gets no picture of ours either)
         if !self.world.presets.get(self.world.preset).is_some_and(is_strict) {
-            p = crate::choice::on_land(p);
+            p = crate::choice::with_town(p);
         }
+        let quit = self.world.can.quit.then(|| self.small("quit", "quit", Some(Sign::Cross)));
+        let mut more: Vec<Item> = Vec::new();
         if asks {
-            return self.first_questions(p).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"));
+            p = self.first_questions(p);
+            more.extend(self.to_own_doings());
+        } else {
+            more.push(self.small("options", "options", Some(Sign::Gear)));
+            // the page of the platform
+            if let Some((name, help)) = &self.world.extra {
+                more.push(Item { help: help.as_str().into(), ..named(self.small("extra", "extra", Some(Sign::Globe)), name) });
+            }
         }
-        if let Some(o) = self.guests() {
-            p = p.with("guests", Body::Options(vec![self.option_entry(o, o.value)].into()));
-        }
-        // where the files of all of them are, and the page of the platform
-        let mut more = vec![self.small("sources", "sources", Some(Sign::Layers))];
-        if let Some((name, help)) = &self.world.extra {
-            more.push(Item { help: help.as_str().into(), ..named(self.small("extra", "extra", Some(Sign::Globe)), name) });
-        }
+        more.extend(quit);
         p = p.with("more", self.small_items("games-more", more));
-        p.with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+        self.versioned(p).with("help", Body::Explain(2)).hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    /// Where a game that is not here can be bought, if it is sold.
+    fn sold(&self, t: &str) -> Option<Item> {
+        let names: Vec<&str> = shops_of(t).map(|s| s.1).collect();
+        let at = match names[..] {
+            [] => return None,
+            [one] => self.tw("games-buy-at", &[("shop", one)]),
+            [one, other, ..] => self.tw("games-buy-or", &[("shop", one), ("other", other)]),
+        };
+        let help = self.t("files-buy-help").into();
+        Some(Item { badge: badge(t).into(), note: at.into(), help, ..Item::new(self.id(&format!("buy:{t}")), &self.t("games-buy")) })
+    }
+
+    /// The page of the shop, or first the question which one.
+    fn buy(&mut self, ui: &mut Ui, t: &str) {
+        let shops: Vec<_> = shops_of(t).collect();
+        if let [(_, _, page)] = shops[..] {
+            return self.out(Out::Web((*page).into()));
+        }
+        let mut q = Question { title: self.t(&format!("game-{t}")), ..self.question("", "games-buy-where", &["cancel"]) };
+        q.answers.extend(shops.iter().map(|s| s.1.to_string()));
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Shop(shops.iter().map(|s| s.2).collect())));
     }
 
     /// The option that lets the other games in, if there is another one here.
@@ -333,6 +373,14 @@ impl Menu {
         }
         if name == "extra" && e.what == What::Press {
             return self.out(Out::Extra);
+        }
+        match name {
+            "quit" if e.what == What::Press => return self.ask_quit(ui),
+            "which-version" if e.what == What::Press => return self.open(ui, "news"),
+            _ => {}
+        }
+        if let Some(t) = name.strip_prefix("buy:").filter(|_| e.what == What::Press) {
+            return self.buy(ui, t);
         }
         if self.follow(ui, e, name) {
             return;
