@@ -42,7 +42,7 @@ pub fn look(game: GameId, folder: PathBuf) -> Copy {
 
 /// This place in a copy as it is written there, as far as it is there: `s3/` beside `S3/` would be two folders where
 /// that makes a difference.
-pub(crate) fn as_written(copy: &Path, place: &Path) -> PathBuf {
+pub fn as_written(copy: &Path, place: &Path) -> PathBuf {
     let mut full = copy.to_path_buf();
     for part in place {
         full = part.to_str().and_then(|p| entry(&full, |n| n.eq_ignore_ascii_case(p))).unwrap_or_else(|| full.join(part));
