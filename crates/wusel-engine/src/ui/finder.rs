@@ -64,8 +64,9 @@ pub(crate) struct Finder {
     /// Whom the view was led to last.
     pub last: Option<Id>,
     pictures: Vec<Picture>,
-    /// The picture that was clicked last, and when.
-    clicked: Option<([f32; 4], Instant)>,
+    /// Whom the last click on a picture meant, where it was and when. (With fewer kinds chosen the
+    /// picture may be in another place.)
+    clicked: Option<([f32; 4], Vec<Id>, Instant)>,
     /// Those the wheel took out, by the place of their picture, and what was left then: when
     /// somebody else is chosen it does not count any more.
     out: Vec<([f32; 4], Id)>,
@@ -229,13 +230,15 @@ impl Ui {
         if !chooses() || !self.shows_units() {
             return false;
         }
-        let last = self.finder.clicked.take();
-        let Some(mut who) = self.meant_at(at).filter(|who| !who.is_empty()) else { return false };
         let plain = self.mods == Mods::default();
-        if last.is_some_and(|(rect, when)| plain && within(rect, at) && when.elapsed() < TWICE) {
-            who.truncate(1);
-        } else if plain {
-            self.finder.clicked = self.finder.pictures.iter().find(|p| within(p.rect, at)).map(|p| (p.rect, Instant::now()));
+        let last = self.finder.clicked.take().filter(|(rect, _, when)| plain && within(*rect, at) && when.elapsed() < TWICE);
+        if let Some(one) = last.and_then(|(_, who, _)| who.into_iter().find(|id| self.units.contains(id))) {
+            self.units = vec![one];
+            return true;
+        }
+        let Some(who) = self.meant_at(at).filter(|who| !who.is_empty()) else { return false };
+        if plain {
+            self.finder.clicked = self.finder.pictures.iter().find(|p| within(p.rect, at)).map(|p| (p.rect, who.clone(), Instant::now()));
         }
         self.units = who;
         true
@@ -558,6 +561,28 @@ pub(super) mod tests {
         ui.click(at.0, at.1);
         ui.right_click(&g, at.0, at.1, false);
         assert_eq!(ui.units.len(), 10);
+        crate::options::EVERY.set(None);
+    }
+
+    /// Carts move up into the row of the war machines when only they are left: the second click means them.
+    #[test]
+    fn a_double_click_on_a_picture_that_moves() {
+        let Some((mut ui, mut g, _)) = some() else { return };
+        crate::options::EVERY.set(Some(3));
+        ui.player = 1;
+        let at = g.players[0].start.offset(12, 12);
+        let mut add = |kind, n: i32| -> Vec<Id> { (0..n).filter_map(|i| g.add_vehicle(1, kind, at.offset(i * 6, 0), -1)).collect() };
+        let (machines, carts) = (add(vt::WARMACHINE, 2), add(vt::CART, 2));
+        assert_eq!((machines.len(), carts.len()), (2, 2));
+        choose(&mut ui, &g, &[&machines, &carts]);
+        let place = picture(&ui, &carts);
+        ui.click(place.0, place.1);
+        ui.mouse_up(place.0, place.1);
+        assert_eq!(sorted(&ui.units), sorted(&carts));
+        ui.update(&g, 1, &crate::audio::Settings::default());
+        assert_ne!(picture(&ui, &carts), place, "their picture moves");
+        ui.click(place.0, place.1);
+        assert!(ui.units.len() == 1 && carts.contains(&ui.units[0]));
         crate::options::EVERY.set(None);
     }
 
