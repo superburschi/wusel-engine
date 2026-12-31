@@ -268,8 +268,8 @@ fn a_better_start_is_a_cheat() {
     }
 }
 
-/// The hard one of Settlers IV begins with a large tower instead of a small one and a little more, unless it plays as the
-/// original's; those that are the original's do not.
+/// The hard one of Settlers IV begins with a large tower instead of a small one and a little more; those that are the
+/// original's do not.
 #[test]
 fn the_hard_one_begins_with_more() {
     let Some((m, _)) = s4() else { return };
@@ -286,10 +286,11 @@ fn the_hard_one_begins_with_more() {
         (wealth(&m), [towers(46), towers(47)])
     };
     let easy = begin(ai::S4_OWN, 1, true);
-    for same in [begin(ai::S4_CLASSIC, 1, true), begin(ai::S4_OWN, 2, true), begin(ai::S4_OWN, 2, false), begin(ai::S4_OWN, 3, false)] {
+    for same in [begin(ai::S4_CLASSIC, 1, true), begin(ai::S4_OWN, 2, true), begin(ai::S4_OWN, 2, false)] {
         assert_eq!(same, easy);
     }
     let (usual, (hard, large)) = (easy.0, begin(ai::S4_OWN, 3, true));
+    assert_eq!(begin(ai::S4_OWN, 3, false), (hard, large), "it is ours, whatever the rules say of the others");
     assert_eq!([easy.1, large], [[1, 0], [0, 1]], "small and large towers");
     assert_eq!([hard[1] - usual[1], hard[2] - usual[2]], [6, 5], "soldiers, one of them in the tower, and people");
     assert!((12..=24).contains(&(hard[0] - usual[0])), "{} goods", hard[0] - usual[0]);

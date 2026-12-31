@@ -89,6 +89,14 @@ impl Game {
             .clamp(5, 50)
     }
 
+    /// Whether a priest could cast this there now: there is mana for it, and nothing forbids it.
+    pub fn can_cast(&self, priest: Id, k: u8, at: Pos) -> bool {
+        let Some(e) = self.entities.get(priest).filter(|e| e.alive) else { return false };
+        let free = k <= 7 && self.world.inside(at) && !(self.peace() && Game::spell_against(e.tribe, k) || self.spared(e.owner, at));
+        let mana = self.players.get(usize::from(e.owner).wrapping_sub(1)).map_or(0, |p| p.mana as i32);
+        free && self.unit(priest).is_none_or(|u| !u.inside) && mana >= self.spell_cost(e.owner, k)
+    }
+
     /// A priest is ordered to cast a spell (message 5048).
     pub fn order_spell(&mut self, priest: Id, k: u8, at: Pos) {
         if k > 7 || !self.world.inside(at) {

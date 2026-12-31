@@ -926,10 +926,11 @@ impl Game {
     }
 
     /// The place on a player's land that somebody means who looks at `p`: the cell itself, or if
-    /// nobody can walk there (a building stands on it) the nearest one beside it.
+    /// nobody can walk there (a building stands on it), or it is a little beyond the border, the nearest one. (The
+    /// original counts the part of the land in the middle of the view up to about so many fields outside it.)
     pub fn ground_meant(&self, player: u8, p: Pos) -> Pos {
-        const REACH: usize = 12;
-        if self.world.owner_at(p) != player || self.eco_of(p) != 0 {
+        const REACH: usize = 13;
+        if self.world.owner_at(p) == player && self.eco_of(p) != 0 {
             return p;
         }
         let mut near = crate::grid::Spiral::get().up_to(REACH).iter().map(|s| p.offset(s.dx.into(), s.dy.into()));

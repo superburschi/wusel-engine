@@ -1144,3 +1144,44 @@ fn a_switch_looks_like_the_games() {
     // (the game's texts begin two further in)
     assert!((plate::room(&ours)[0] - f32::from(words.x) - 2.0).abs() <= 1.0);
 }
+
+/// While somebody pulls at a slider for the goods the others go with it, and nothing is ordered before it is let go. Every workshop
+/// says how much was worked there, also one that stands still (with the installed game only).
+#[test]
+fn sliders_go_together_and_workshops_say_how_much_they_work() {
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Multiplayer/Arena.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let sound = crate::audio::Settings::default();
+    let mut g = Game::from_map(&map, rules.clone()).unwrap();
+    g.step(&[]);
+    crate::options::EVERY.set(Some(1));
+    let mut ui = Ui::new(&dir, g.players[0].tribe, rules.names()).unwrap();
+    ui.open_container(26);
+    ui.update(&g, 1, &sound);
+    let rows = ui.snap.dist_rows.clone();
+    assert!(rows.len() > 1, "{rows:?}");
+    let (track, now) = (rows[0].0, i32::from(rows[0].2));
+    let pulled = if now > 50 { 10 } else { 90 };
+    ui.held = Some(super::Held::Slider(26, track));
+    ui.ctl(26, track).unwrap().value = Some(pulled);
+    ui.update(&g, 1, &sound);
+    let shown: Vec<i32> = rows.iter().map(|r| ui.value(26, r.0)).collect();
+    assert_eq!((shown[0], shown.iter().sum::<i32>()), (pulled, 100), "{shown:?}");
+    assert!(ui.take_commands().is_empty() && ui.snap.dist_rows == rows);
+    ui.held = None;
+    ui.update(&g, 1, &sound);
+    assert_eq!(ui.value(26, track), now, "nobody has let it go there");
+    // a sawmill without anything to saw, later stopped, too
+    let start = g.players[0].start;
+    let at = wusel_game::grid::Spiral::get().up_to(40).iter().map(|e| start.offset(e.dx.into(), e.dy.into())).find(|&c| g.check_build(1, 3, c).is_some()).unwrap();
+    let mill = g.place_finished_building(1, 3, at).unwrap();
+    ui.show_building(mill);
+    for _ in 0..3 * 840 {
+        g.step(&[]);
+        ui.update(&g, 1, &sound);
+    }
+    let says = |ui: &Ui| ui.extras.iter().any(|e| e.text.contains('%'));
+    assert!(says(&ui), "how much it works");
+    crate::options::EVERY.set(None);
+}

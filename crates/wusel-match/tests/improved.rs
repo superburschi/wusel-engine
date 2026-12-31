@@ -29,7 +29,7 @@ fn the_lobby_knows_who_plays_better() {
         let g = m.s4().unwrap();
         let does = |n: u8| {
             let own = m.computer(n).unwrap();
-            let plain = g.ai.players[usize::from(n) - 1].plain && own.level > 2 && own.ai == S4_OWN && g.tweaks.sturdy_computers;
+            let plain = g.ai.players[usize::from(n) - 1].plain && own.level > 2 && own.ai == S4_OWN;
             plain || own.ai.starts_with("plan-")
         };
         let says = |n: u8| s.plays_improved(&Computer::new(ai, level), s.place(n).unwrap().tribe.unwrap());
@@ -38,6 +38,7 @@ fn the_lobby_knows_who_plays_better() {
         said.push(says);
     }
     assert_eq!(said[0], [true, false, true, true], "not the Vikings");
+    assert_eq!(said[4], said[0], "the hard one is ours, whatever the rules say of the others");
     // (easy and normal are as in the original)
-    assert!(said[1].iter().chain(&said[2]).chain(&said[4]).chain(&said[5]).all(|x| !x));
+    assert!(said[1].iter().chain(&said[2]).chain(&said[5]).all(|x| !x));
 }
