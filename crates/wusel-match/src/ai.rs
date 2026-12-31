@@ -373,6 +373,13 @@ impl Computer {
         Computer { ai: ai.into(), ..self.clone() }
     }
 
+    /// Who it is in a mission of Settlers III, as the mission's map says, and not which computer player
+    /// plays them. Empty: the map has no name for them.
+    pub fn person(&self) -> Option<&str> {
+        let of_three = |a: &About| a.name != self.name && a.tribes.iter().all(|t| t.game == GameId::S3);
+        find(self).is_some_and(|a| of_three(a.about())).then_some(&self.name)
+    }
+
     /// How strong it is among its own, in three steps: 1, 2 or 3. `None`: it has one level only, or
     /// nobody here knows it.
     pub fn step(&self) -> Option<u8> {
