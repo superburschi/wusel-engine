@@ -194,8 +194,8 @@ fn away_from(sign: Flat, at: [f32; 2]) -> f32 {
             front.min(behind(11.4, front))
         }
         Flat::Everybody => {
-            let front = somebody(at, 8.0, 1.0);
-            front.min(behind(4.5, front)).min(behind(11.5, front))
+            let front = somebody(at, 8.0, 0.85);
+            front.min(behind(4.3, front)).min(behind(11.7, front))
         }
         _ => {
             let far = |a: (f32, f32), b: (f32, f32)| {
@@ -470,6 +470,7 @@ impl Ui {
             self.news.noted = self.script.messages.iter().map(|m| m.tick).max().unwrap_or(0).max(self.news.noted);
         }
         let laid = self.lay_window();
+        self.news.laid = Some(laid);
         let k = laid.k;
         let px = |v: f32| (v * k).round();
         let mut kept = std::mem::take(&mut self.news.pictures);
