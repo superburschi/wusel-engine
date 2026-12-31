@@ -163,7 +163,12 @@ impl Menu {
         }
         // (only whoever has changed something wants to change it again)
         lines.push(match () {
-            _ if odd.copy => self.t("broken-ask"),
+            _ if odd.hd => self.t("broken-hd"),
+            _ if odd.copy => {
+                let page = self.t("own-copies");
+                let again = if odd.edition.is_empty() { self.t("broken-same") } else { self.tw("broken-ask", &[("edition", &odd.edition)]) };
+                format!("{again} {}", self.tw("broken-other", &[("page", &page)]))
+            }
             _ if odd.changed.is_empty() => self.t("odd-again"),
             _ => self.tw("odd-ask", &[("page", &self.t("own-copies"))]),
         });
