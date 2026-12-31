@@ -1786,3 +1786,47 @@ fn ships_put_goods_down_beside_a_full_port() {
     });
     assert_eq!(lying(&g, b, bars), 0);
 }
+
+/// A ferry that rests on the water too far away for anybody to step aboard keeps nobody waiting: they
+/// go to the shore as units. If it comes to the shore somewhere else, those who wait go there.
+#[test]
+fn nobody_waits_for_a_ferry_out_of_reach() {
+    let Some(mut g) = game("Map/Campaign/viking02.map") else {
+        return;
+    };
+    g.ensure_water();
+    let start = g.players[0].start;
+    let home = g.tiling().sector(&g.world, start);
+    let land = |g: &Game, f: Pos| {
+        let dry = |c: &Pos| g.world.inside(*c) && !g.world.blocked(*c) && !g.is_water(*c) && g.tiling().sector(&g.world, *c) == home;
+        Spiral::get().up_to(12).iter().map(|s| f.offset(s.dx as i32, s.dy as i32)).find(dry).map(|c| c.dist(f))
+    };
+    let at = |g: &Game, dist: i32, from: Pos| {
+        let all = Spiral::get().up_to(74).iter().map(|s| from.offset(s.dx as i32, s.dy as i32));
+        all.filter(|&f| g.world.inside(f) && g.ship_nav(f) != 0).find(|&f| land(g, f) == Some(dist)).expect("such a place")
+    };
+    let far = at(&g, 9, start);
+    let ferry = g.add_vehicle(1, vt::FERRY, far, -1).unwrap();
+    let ids: Vec<Id> = (0..5)
+        .map(|_| {
+            let p = g.free_cell_near(start).unwrap();
+            let id = g.spawn_settler(1, 29, p).unwrap();
+            g.make_unit(id);
+            id
+        })
+        .collect();
+    let units = |g: &Game| ids.iter().filter(|&&id| g.unit(id).is_some()).count();
+    let board = Command::BoardFerry { player: 1, ferry, ids: ids.clone() };
+    cmd(&mut g, 1, board.clone());
+    assert_eq!(units(&g), 5);
+    run(&mut g, 1500);
+    assert!(units(&g) == 5 && g.ferry_load(ferry) == 0);
+    assert!(ids.iter().all(|&id| g.entities.get(id).unwrap().pos.dist(far) < 16), "at the shore");
+
+    // on its way to the shore it is boarded there, wherever that is
+    let near = at(&g, 3, far.offset(20, 0));
+    cmd(&mut g, 1, Command::MoveVehicles { player: 1, ids: vec![ferry], to: near });
+    cmd(&mut g, 1, board);
+    assert_eq!(units(&g), 0);
+    run_until(&mut g, 4000, |g| units(g) + usize::from(g.ferry_load(ferry)) == 5).expect("nobody hangs between");
+}
