@@ -2854,7 +2854,6 @@ impl Ui {
             56 => self.magic_action(k),
             48 => self.recruit_action(k),
             29 | 30 | 32 => self.settlers_action(c, k),
-            59..=71 => self.messages_action(c, k),
             46 | 47 => self.bar_action(c, k),
             50 => {
                 let g = *self.button_good.get(&k.image)?;
@@ -2877,7 +2876,6 @@ impl Ui {
             28 | 75 | 76 => self.statistics_action(c, k),
             36..=39 => self.options_action(c, k),
             super::settings_pages::OWN => self.own_page_action(k.id),
-            people::PAGE => self.people_action(k.id),
             34 if self.asked.is_some() => self.answer(name == "GUI_Q_YES_TT"),
             34 => match name.as_str() {
                 "GUI_Q_YES_TT" => Some(UiEvent::QuitToMenu),

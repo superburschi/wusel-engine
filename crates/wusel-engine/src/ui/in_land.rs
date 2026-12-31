@@ -102,9 +102,7 @@ impl Ui {
         if !self.modern.below.corner && !self.modern.below.looks || self.below_at(Part::View).is_some() {
             return;
         }
-        let area = |c: &Container| [c.x, c.y, c.width, c.height].map(f32::from);
         let mut taken: Vec<Rect> = self.news.area().into_iter().collect();
-        taken.extend(self.message_window().and_then(|c| self.container(c)).map(area));
         taken.extend(self.fingers.iter().map(|b| b.at).chain(self.help_at).map(|at| at.map(|v| v as f32)));
         let screen = [self.screen.0 as f32, self.screen.1 as f32];
         let Some(r) = place(screen, WIDTH, &taken) else { return };

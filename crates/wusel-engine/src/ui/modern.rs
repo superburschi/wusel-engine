@@ -97,8 +97,6 @@ pub(super) struct Plan {
     folded: Option<u16>,
     unfold: Option<u16>,
     level: Option<u16>,
-    /// Whom one writes to.
-    write: Option<u16>,
     /// The first row with a player.
     pub players: Option<u16>,
     leaf: u16,
@@ -112,7 +110,6 @@ pub(super) const STEP: u16 = 22;
 struct Shown {
     text: u16,
     level: bool,
-    write: bool,
     rows: u16,
     leaves: bool,
 }
@@ -121,10 +118,9 @@ impl Plan {
     fn new(what: Shown, task_open: bool) -> Self {
         const TITLE: u16 = 34;
         const LEVEL: u16 = 26;
-        const WRITE: u16 = 40;
         const LEAF: u16 = 20;
         const FOLDED: u16 = 34;
-        let below = u16::from(what.level) * LEVEL + u16::from(what.write) * WRITE + what.rows * STEP + u16::from(what.leaves) * LEAF;
+        let below = u16::from(what.level) * LEVEL + what.rows * STEP + u16::from(what.leaves) * LEAF;
         let mut plan = Plan::default();
         let mut y = 10;
         if what.text > 0 {
@@ -145,10 +141,6 @@ impl Plan {
         if what.level {
             plan.level = Some(y);
             y += LEVEL;
-        }
-        if what.write {
-            plan.write = Some(y);
-            y += WRITE;
         }
         plan.players = Some(y);
         plan.leaf = y + what.rows * STEP + 2;
@@ -734,14 +726,14 @@ impl Ui {
     }
 
     /// The parts of the page with the task and the players, before the players are listed.
-    pub(super) fn plan_match(&mut self, rows: usize, quiet: bool) {
+    pub(super) fn plan_match(&mut self, rows: usize) {
         let task = self.script.briefing.as_ref().map(|b| b.1.trim().to_owned()).filter(|t| !t.is_empty() && self.is_open(TASK));
         let font = self.container(TASK).and_then(|c| c.controls.iter().find(|k| k.kind == 21)).map_or(3, |k| k.font);
         let text = task.map_or(0, |t| {
             let lines = crate::painter::wrap(&t, 176.0, |s| self.text.line_width(s, font)).len();
             (lines as f32 * TextRenderer::line_height(font)).ceil() as u16
         });
-        let what = Shown { text, level: self.level_is_known(), write: !quiet, rows: rows as u16, leaves: self.many_players() };
+        let what = Shown { text, level: self.level_is_known(), rows: rows as u16, leaves: self.many_players() };
         self.modern.plan = Plan::new(what, !self.modern.folded);
     }
 
@@ -765,16 +757,9 @@ impl Ui {
         let level = plan.level.map(|y| [at(1141, [LEFT, y, 104, 20]).words(7, 3), at(1142, [112, y, 82, 20]).words(11, 5)]);
         self.lay(GAME, false, level.as_ref().map_or(&[][..], |l| &l[..]));
         let mut players = Vec::new();
-        if let Some(first) = plan.players {
-            let write = [587, 588, 589, 578];
-            for k in self.container(PLAYERS).into_iter().flat_map(|c| &c.controls) {
-                match (write.iter().position(|id| *id == k.id), plan.write) {
-                    (None, _) if k.id >= super::leaves::FIRST => players.push(at(k.id, [k.x, plan.leaf, k.width, k.height])),
-                    (None, _) => players.push(kept(k.id)),
-                    (Some(3), Some(_)) => players.push(at(k.id, [LEFT, first - 8, WIDE, 5])),
-                    (Some(_), Some(y)) => players.push(at(k.id, [k.x, y, k.width, k.height])),
-                    _ => {}
-                }
+        if plan.players.is_some() {
+            for k in self.container(PLAYERS).into_iter().flat_map(|c| &c.controls).filter(|k| !super::people::WRITES.contains(&k.id)) {
+                players.push(if k.id >= super::leaves::FIRST { at(k.id, [k.x, plan.leaf, k.width, k.height]) } else { kept(k.id) });
             }
         }
         self.lay(PLAYERS, false, &players);
@@ -796,14 +781,14 @@ mod tests {
     fn the_task_and_the_players_share_a_page() {
         for text in [0, 20, 120, 250, 900] {
             for rows in 0..=8 {
-                for (level, write, leaves) in [(false, false, false), (true, false, false), (true, true, false), (true, true, true)] {
+                for (level, leaves) in [(false, false), (true, false), (true, true)] {
                     if leaves && rows < 8 {
                         continue;
                     }
-                    let what = Shown { text, level, write, rows, leaves };
+                    let what = Shown { text, level, rows, leaves };
                     let [open, folded] = [true, false].map(|open| Plan::new(what, open));
                     for plan in [open, folded] {
-                        let tops: Vec<u16> = [plan.folded, plan.level, plan.write, plan.players].into_iter().flatten().collect();
+                        let tops: Vec<u16> = [plan.folded, plan.level, plan.players].into_iter().flatten().collect();
                         assert!(tops.windows(2).all(|t| t[1] >= t[0] + 26), "{what:?}: {plan:?}");
                         let first = plan.task.map_or(0, |[top, high]| top + high);
                         assert!(tops.iter().all(|t| *t >= first), "{what:?}: {plan:?}");

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The page with the players (container 58): who they are, whose side they are on, how strong a
-//! computer player is (one to three steps, option `players_page`), and which of the people read
-//! what one writes. Places where nobody plays are not listed, here and in the statistics.
+//! The page with the players (container 58): who they are, whose side they are on, and how strong
+//! a computer player is (one to three steps, option `players_page`). Whom one writes to is chosen where one writes
+//! (`news`). Places where nobody plays are not listed, here and in the statistics.
 
 use super::plate::Look;
-use super::{Extra, Ui, UiEvent, signs};
+use super::{Extra, Ui, signs};
 use crate::computers;
-use crate::session::{Hearers, Session};
+use crate::session::Session;
 use wusel_game::game::Game;
 
 pub(super) const PAGE: usize = 58;
@@ -23,14 +23,11 @@ const COLOURS: u16 = 590;
 const KINDS: u16 = 598;
 const COLUMNS: [(u16, [u16; 4]); 4] =
     [(NAMES, [74, 0, 120, 20]), (TICKS, [12, 1, 20, 20]), (COLOURS, [33, 0, 20, 20]), (KINDS, [53, 0, 20, 20])];
-/// Everybody, the allies and the enemies are to read it, and the line below the rows.
-const ALL: u16 = 587;
-const ALLIES: u16 = 588;
-const ENEMIES: u16 = 589;
-const LINE: u16 = 578;
-/// From one row to the next, and the first one: below those three, or without them.
+/// What the original has there for whom one writes to: everybody, the allies, the enemies, and a line below them.
+pub(super) const WRITES: [u16; 4] = [587, 588, 589, 578];
+/// From one row to the next, and the first one.
 const STEP: u16 = 30;
-const FIRST: [u16; 2] = [53, 16];
+const FIRST: u16 = 16;
 
 /// The signs of a computer and of a person, whose line is good.
 const COMPUTER: u16 = 321;
@@ -47,59 +44,21 @@ pub struct Rival {
     pub level: Option<String>,
 }
 
-/// Somebody whom one can write to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Reader {
-    pub ally: bool,
-    /// The next line is for them, too.
-    pub reads: bool,
-}
-
 /// What the match knows of a place that the rules of Settlers IV do not.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Seat {
     pub plays: bool,
     pub computer: Option<Rival>,
-    pub reader: Option<Reader>,
 }
 
-/// All of them, for player `me`, whose lines are for `to` now.
-pub fn seats(session: &Session, me: u8, to: &Hearers) -> Vec<Seat> {
+/// All of them.
+pub fn seats(session: &Session) -> Vec<Seat> {
     let m = session.running();
-    let others = if session.is_multiplayer() && session.chat_allowed() { session.others() } else { Vec::new() };
-    let reads = |p: u8, ally: bool| match to {
-        Hearers::All => true,
-        Hearers::Allies => ally,
-        Hearers::One(one) => *one == p,
-        Hearers::These(all) => all.contains(&p),
-    };
-    let seat = |p: u8| {
-        let ally = m.are_allies(me, p);
-        Seat {
-            plays: m.plays(p),
-            computer: m.computer(p).map(|c| Rival { step: c.step().unwrap_or(0), name: computers::name(&c), level: computers::of_level(&c) }),
-            reader: others.contains(&p).then(|| Reader { ally, reads: reads(p, ally) }),
-        }
+    let seat = |p: u8| Seat {
+        plays: m.plays(p),
+        computer: m.computer(p).map(|c| Rival { step: c.step().unwrap_or(0), name: computers::name(&c), level: computers::of_level(&c) }),
     };
     (1..=m.players()).map(seat).collect()
-}
-
-/// Whom the lines are for after a click on control `id`. (The last one stays: somebody has to read it.)
-fn turned(seats: &[Seat], id: u16, player: Option<u8>) -> Option<Hearers> {
-    let people = || (1..).zip(seats).filter_map(|(p, s)| Some((p, s.reader?)));
-    match id {
-        ALL => return Some(Hearers::All),
-        ALLIES => return people().any(|(_, r)| r.ally).then_some(Hearers::Allies),
-        _ => {}
-    }
-    let these: Vec<u8> = match id {
-        ENEMIES => people().filter(|(_, r)| !r.ally).map(|(p, _)| p).collect(),
-        _ => people().filter(|(p, r)| r.reads != (Some(*p) == player)).map(|(p, _)| p).collect(),
-    };
-    if these.is_empty() {
-        return None;
-    }
-    Some(if these.len() == people().count() { Hearers::All } else { Hearers::These(these) })
 }
 
 impl Ui {
@@ -141,21 +100,15 @@ impl Ui {
         let rows: Vec<usize> = self.seated.iter().skip(first).take(usize::from(ROWS)).copied().collect();
         // (the game has pictures in eight colours: those of the statistics' page)
         let listed = self.worn.listed(rows.iter().map(|p| *p as u8));
-        let people = self.seats.iter().filter_map(|s| s.reader);
-        let (ally, enemy) = (people.clone().any(|r| r.ally), people.clone().any(|r| !r.ally));
-        // nobody is there who reads: nothing to write with
-        let quiet = better && !ally && !enemy;
-        for (id, there) in [(ALL, ally || enemy), (ALLIES, ally), (ENEMIES, enemy)] {
-            self.set_hidden(PAGE, id, quiet);
-            self.set_disabled(PAGE, id, !there);
+        for id in WRITES {
+            self.set_hidden(PAGE, id, true);
         }
-        self.set_hidden(PAGE, LINE, quiet);
         let page = self.container(PAGE).map_or((0.0, 0.0), |c| (f32::from(c.x), f32::from(c.y)));
         let (first, step) = if self.is_modern() {
-            self.plan_match(rows.len(), quiet);
+            self.plan_match(rows.len());
             (self.modern.plan.players, super::modern::STEP)
         } else {
-            (Some(FIRST[usize::from(quiet)]), STEP)
+            (Some(FIRST), STEP)
         };
         let Some(first) = first else { return };
         for i in 0..ROWS {
@@ -186,25 +139,14 @@ impl Ui {
             if let Some(k) = self.ctl(PAGE, KINDS + i) {
                 k.image = Some((if ai { COMPUTER } else { PERSON }, 0));
             }
-            self.set_hidden(PAGE, TICKS + i, seat.reader.is_none());
-            self.set_pressed(PAGE, TICKS + i, seat.reader.is_some_and(|r| r.reads));
-            // (where a person has the tick)
+            self.set_hidden(PAGE, TICKS + i, true);
+            // (where the original has the tick for those who read what one writes)
             if let Some(c) = seat.computer.filter(|c| better && c.step > 0) {
                 let [x, down, w, h] = COLUMNS[1].1.map(f32::from);
                 let place = [page.0 + x, page.1 + f32::from(y) + down, w, h];
                 self.extras.push(Extra { look: Look::Level(c.step), tip: Some(c.name), ..Extra::label(place, "") });
             }
         }
-    }
-
-    /// A click on that page: whom the next lines are for.
-    pub(super) fn people_action(&self, id: u16) -> Option<UiEvent> {
-        let row = id.checked_sub(TICKS).filter(|i| *i < ROWS);
-        if row.is_none() && !(ALL..=ENEMIES).contains(&id) {
-            return None;
-        }
-        let player = row.and_then(|i| self.seated.get(self.sel.leaf * usize::from(ROWS) + usize::from(i))).map(|at| *at as u8 + 1);
-        Some(turned(&self.seats, id, player).map_or(UiEvent::Clicked, UiEvent::WriteTo))
     }
 }
 
@@ -217,27 +159,7 @@ pub(super) fn colour(step: u8) -> [u8; 3] {
 mod tests {
     use super::*;
 
-    fn reader(ally: bool, reads: bool) -> Seat {
-        Seat { plays: true, reader: Some(Reader { ally, reads }), ..Seat::default() }
-    }
-
-    #[test]
-    fn whom_the_lines_are_for() {
-        let me = Seat { plays: true, ..Seat::default() };
-        let all = |a, b, c| vec![me.clone(), reader(true, a), reader(false, b), reader(false, c)];
-        let these = |all: &[u8]| Some(Hearers::These(all.to_vec()));
-        assert_eq!(turned(&all(true, true, true), ENEMIES, None), these(&[3, 4]));
-        assert_eq!(turned(&all(false, true, true), ALLIES, None), Some(Hearers::Allies));
-        // a tick goes, comes, and the last one stays
-        assert_eq!(turned(&all(true, true, true), TICKS, Some(3)), these(&[2, 4]));
-        assert_eq!(turned(&all(true, false, true), TICKS, Some(3)), Some(Hearers::All));
-        assert_eq!(turned(&all(false, true, false), TICKS, Some(3)), None);
-        // nobody there
-        assert_eq!(turned(&[me.clone(), me.clone()], ALLIES, None), None);
-        assert_eq!(turned(&[me.clone(), me.clone()], ENEMIES, None), None);
-    }
-
-    /// Closed places are not listed, the steps are there, and alone there is nothing to write with
+    /// Closed places are not listed, the steps are there, and nothing to choose for whom one writes
     /// (with the installed game only).
     #[test]
     fn only_who_plays_and_how_strong() {
@@ -249,7 +171,7 @@ mod tests {
         let g = Game::from_map(&map, rules).unwrap();
         let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
         crate::options::EVERY.set(Some(1));
-        let rival = |step| Seat { plays: true, computer: Some(Rival { step, name: format!("level {step}"), level: Some(format!("level {step}")) }), reader: None };
+        let rival = |step| Seat { plays: true, computer: Some(Rival { step, name: format!("level {step}"), level: Some(format!("level {step}")) }) };
         let me = Seat { plays: true, ..Seat::default() };
         let look = |ui: &mut Ui, seats: Vec<Seat>| {
             ui.seats = seats;
@@ -261,15 +183,14 @@ mod tests {
             let rows = (0..ROWS).filter(|i| shown(ui, NAMES + i)).count();
             let ticks = (0..ROWS).filter(|i| shown(ui, TICKS + i)).count();
             let steps: Vec<u8> = ui.extras.iter().filter_map(|e| if let Look::Level(n) = e.look { Some(n) } else { None }).collect();
-            (rows, ticks, steps, shown(ui, ALL))
+            (rows, ticks, steps, WRITES.into_iter().any(|id| shown(ui, id)))
         };
         let empty = Seat::default();
         let alone = vec![me.clone(), rival(1), rival(2), rival(3), empty.clone(), empty.clone(), empty.clone(), empty.clone()];
         assert_eq!(look(&mut ui, alone.clone()), (4, 0, vec![1, 2, 3], false));
-        // an empty place in the middle leaves no gap, and the click is about the right one
-        let with = vec![me.clone(), empty.clone(), reader(true, true), empty.clone(), rival(2), reader(false, true), empty.clone(), empty.clone()];
-        assert_eq!(look(&mut ui, with), (4, 2, vec![2], true));
-        assert!(matches!(ui.people_action(TICKS + 1), Some(UiEvent::WriteTo(Hearers::These(all))) if all == [6]));
+        // an empty place in the middle leaves no gap
+        let with = vec![me.clone(), empty.clone(), me.clone(), empty.clone(), rival(2), me.clone(), empty.clone(), empty.clone()];
+        assert_eq!(look(&mut ui, with), (4, 0, vec![2], false));
         // the page of the game names the level only if all have the same
         let level = |ui: &mut Ui, seats: Vec<Seat>| {
             ui.seats = seats;
@@ -283,7 +204,7 @@ mod tests {
         // as the original has it
         crate::options::EVERY.set(Some(0));
         assert!(level(&mut ui, vec![me.clone(), rival(1), rival(2)]).is_some());
-        assert_eq!(look(&mut ui, alone), (4, 0, vec![], true));
+        assert_eq!(look(&mut ui, alone), (4, 0, vec![], false));
         crate::options::EVERY.set(None);
     }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Small pictures of our own for Settlers IV: a list, a speech bubble and an exclamation mark for
-//! messages and chat, arrows for the size of their box, and a plus for the numbers to choose. They are lit from above on the left like
+//! Small pictures of our own for Settlers IV: a speech bubble for messages and chat, arrows for boxes that open, and a
+//! plus for the numbers to choose. They are lit from above on the left like
 //! the metal of its panel, and drawn in the size they are shown in, so that they stay clear at 16
 //! pixels.
 
@@ -11,12 +11,8 @@ use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Sign {
-    /// Everything: three lines.
-    All,
     /// What people say.
     Talk,
-    /// What the game tells.
-    Note,
     /// Something can be added.
     More,
     /// A box opens, or folds up.
@@ -24,9 +20,6 @@ pub(crate) enum Sign {
     Down,
     /// To where it was before.
     Back,
-    /// It gets large, or smaller again.
-    Larger,
-    Smaller,
     /// A window closes.
     Cross,
     /// To look at a place without going there.
@@ -86,12 +79,7 @@ fn arrow(at: [f32; 2], tip: f32) -> f32 {
 fn shape(sign: Sign, at: [f32; 2]) -> f32 {
     let [x, y] = at;
     match sign {
-        Sign::All => {
-            let line = |c: f32| ((x + 0.68).hypot(y - c) - 0.17).min(plate(at, [0.2, c], [0.62, 0.145], 0.12));
-            line(-0.58).min(line(0.0)).min(line(0.58))
-        }
         Sign::Talk => plate(at, [0.0, -0.2], [0.86, 0.58], 0.34).min(stroke(at, [-0.28, 0.25], [-0.52, 0.8], [0.2, 0.03])),
-        Sign::Note => stroke(at, [0.0, -0.72], [0.0, 0.2], [0.27, 0.13]).min(x.hypot(y - 0.68) - 0.22),
         Sign::More => plate(at, [0.0, 0.0], [0.8, 0.22], 0.08).min(plate(at, [0.0, 0.0], [0.22, 0.8], 0.08)),
         // (a pencil, and the line it writes)
         Sign::Edit => stroke(at, [0.62, -0.66], [-0.3, 0.26], [0.25, 0.25]).min(stroke(at, [-0.3, 0.26], [-0.66, 0.62], [0.25, 0.02])).min(plate(at, [0.12, 0.84], [0.8, 0.12], 0.05)),
@@ -99,9 +87,6 @@ fn shape(sign: Sign, at: [f32; 2]) -> f32 {
         Sign::Up => arrow(at, -0.34),
         Sign::Down => arrow([x, -y], -0.34),
         Sign::Back => arrow([y, x], -0.34),
-        // (up to a line, or down from it: two arrows would be those that turn the pages of a list)
-        Sign::Larger => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow(at, -0.12)),
-        Sign::Smaller => plate(at, [0.0, -0.66], [0.8, 0.16], 0.08).min(arrow([x, -y], -0.7)),
         Sign::Cross => stroke(at, [-0.6, -0.6], [0.6, 0.6], [0.18, 0.18]).min(stroke(at, [0.6, -0.6], [-0.6, 0.6], [0.18, 0.18])),
         // (where two circles meet, and the pupil in it)
         Sign::Eye => {
@@ -172,9 +157,7 @@ mod tests {
     /// Nothing is cut off at the edge, and at 16 pixels no two look alike.
     #[test]
     fn small_and_still_different() {
-        const ALL: [Sign; 13] = [
-            Sign::All, Sign::Talk, Sign::Note, Sign::More, Sign::Up, Sign::Down, Sign::Larger, Sign::Smaller, Sign::Level(1), Sign::Level(2), Sign::Level(3), Sign::Done, Sign::Edit,
-        ];
+        const ALL: [Sign; 9] = [Sign::Talk, Sign::More, Sign::Up, Sign::Down, Sign::Level(1), Sign::Level(2), Sign::Level(3), Sign::Done, Sign::Edit];
         for side in [16_u32, 18, 24, 40] {
             let seen = |sign: Sign| picture(sign, side, GOLD).chunks(4).map(|p| p[3] > 127).collect::<Vec<_>>();
             for sign in ALL {
@@ -184,7 +167,7 @@ mod tests {
                 assert!(corner.iter().all(|&n| !all[n as usize]), "{sign:?} {side}");
                 assert!(all.iter().filter(|s| **s).count() > (side * side / 8) as usize, "{sign:?} {side}");
             }
-            for (a, b) in [(3, 12), (0, 1), (1, 2), (0, 2), (2, 3), (4, 5), (4, 6), (5, 7), (6, 7)] {
+            for (a, b) in [(1, 8), (0, 1), (2, 3), (7, 8)] {
                 let (a, b) = (seen(ALL[a]), seen(ALL[b]));
                 let other = a.iter().zip(&b).filter(|(a, b)| a != b).count();
                 assert!(other > (side * side / 6) as usize, "{side}: {other}");

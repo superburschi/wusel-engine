@@ -186,15 +186,14 @@ impl NetUi {
         lines[lines.len().saturating_sub(LINES)..].to_vec()
     }
 
-    /// Chat lines (their numbers, and when they were said) and the one that is typed, as rows of the
+    /// Chat lines (their numbers) and the one that is typed, as rows of the
     /// screen: a long one needs several.
-    pub fn rows(&self, session: &Session, heard: &[(usize, Option<String>)], text: &mut TextRenderer, w: u32) -> Vec<String> {
+    pub fn rows(&self, session: &Session, heard: &[usize], text: &mut TextRenderer, w: u32) -> Vec<String> {
         let room = (w as f32 - CHAT.0 - 20.0).max(100.0);
         let mut wrap = |line: String| crate::painter::wrap(&line, room, |s| text.line_width(s, FONT));
-        let said = |(n, time): &(usize, Option<String>)| {
+        let said = |n: &usize| {
             let line = session.chat().get(*n)?;
-            let time = time.as_ref().map(|t| format!("{t}  ")).unwrap_or_default();
-            Some(format!("{time}{}: {}", session.sender(line), line.text))
+            Some(format!("{}: {}", session.sender(line), line.text))
         };
         let mut rows: Vec<String> = heard.iter().filter_map(said).flat_map(&mut wrap).collect();
         if let Some(line) = &self.input {
@@ -205,11 +204,6 @@ impl NetUi {
             rows.extend(wrap(line + "_"));
         }
         rows.split_off(rows.len().saturating_sub(ROWS))
-    }
-
-    /// Where so many rows stand, if there are any. `below`: so far down something else reaches.
-    pub fn chat_area(rows: usize, w: u32, below: f32) -> Option<[f32; 4]> {
-        (rows > 0).then(|| [CHAT.0 - 8.0, CHAT.1 - 4.0 + below, w as f32 - CHAT.0 - 4.0, rows as f32 * LINE + 8.0])
     }
 
     /// The rows of the chat, top centre (none if it stands elsewhere). `below`: so far down
@@ -317,7 +311,5 @@ mod tests {
         let line = "all of us attack the tower at the river from both sides ".repeat(4);
         let rows = crate::painter::wrap(&line, 300.0, |s| text.line_width(s, FONT));
         assert!(rows.len() > 3 && rows.iter().all(|r| text.line_width(r, FONT) <= 300.0), "{rows:?}");
-        assert!(NetUi::chat_area(0, 800, 0.0).is_none());
-        assert_eq!(NetUi::chat_area(3, 800, 10.0).unwrap()[3], 3.0 * LINE + 8.0);
     }
 }

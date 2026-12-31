@@ -1546,7 +1546,7 @@ impl Scene {
         self.ui.watches = self.session.is_replay();
         self.ui.numbers_open = self.session.running().tells_all_numbers(!self.session.is_multiplayer());
         if self.ui.lists_people() {
-            self.ui.seats = crate::ui::people::seats(&self.session, player, &self.net.to);
+            self.ui.seats = crate::ui::people::seats(&self.session);
         }
         self.ui.leaving = match self.ui.asks_to_leave() && crate::home::saving::asks() {
             true => crate::home::saving::question(&self.session, self.saved()),
@@ -3807,12 +3807,9 @@ impl Scene {
         let rows = if self.ui.has_chat() {
             Vec::new()
         } else {
-            let heard = heard.into_iter().map(|n| (n, self.ui.said_at(n))).collect::<Vec<_>>();
+            let heard = heard;
             self.net.rows(&self.session, &heard, &mut self.ui.text, w)
         };
-        if let Some(area) = crate::netui::NetUi::chat_area(rows.len(), w, self.reach[1]) {
-            self.ui.draw_talk_ground((&gpu.device, &gpu.queue), &mut self.sprites, &mut self.sets, &mut self.ui_batch, area);
-        }
         self.net.draw(
             &self.session,
             &rows,

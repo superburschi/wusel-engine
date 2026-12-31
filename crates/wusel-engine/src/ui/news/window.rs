@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The one window with messages and chat: it looks like the window with the statistics, stands at the lower edge
+//! The window with messages and chat: it looks like the window with the statistics, stands at the lower edge
 //! beside the side panel, and always has room for the line somebody writes, so that nothing jumps when they
 //! begin. It is taken by its first line and put somewhere else; then there is a button that puts it back, and
 //! two presses on that line do the same. Whoever has written sees the answer: it stays until its cross is pressed.
@@ -296,7 +296,7 @@ impl Pen<'_> {
 impl News {
     /// It opens for whoever begins to write, and stays.
     pub(super) fn opens_to_write(&mut self) -> bool {
-        let opens = one() && self.is_folded();
+        let opens = self.is_folded();
         if opens {
             self.size = Size::Open;
         }
@@ -418,7 +418,7 @@ impl Ui {
         };
         let letters = &mut self.text;
         let lines = crate::painter::wrap(&words, room, |s| letters.wide(s, px, false));
-        lines.into_iter().enumerate().map(|(i, text)| Row { entry, first: i == 0, text, full: None }).collect()
+        lines.into_iter().enumerate().map(|(i, text)| Row { entry, first: i == 0, text }).collect()
     }
 
     /// What stands before the words: who has said it, or what sort of message it is.
@@ -448,13 +448,13 @@ impl Ui {
     }
 
     /// Messages nobody has seen yet, and whether one of them is an attack.
-    fn unseen(&self) -> (usize, bool) {
+    pub(super) fn unseen(&self) -> (usize, bool) {
         let new = || self.script.messages.iter().filter(|m| !m.hidden && !m.done && !m.passing && m.tick > self.news.noted);
         (new().count(), new().any(|m| sort_of(m.kind) == FIGHT))
     }
 
     /// The window, or as long as it is closed or has nothing to say the sign that opens it.
-    pub(super) fn draw_one(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
+    pub(super) fn draw_window(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch) {
         let past = self.news.size == Size::Large;
         let tab = self.news.tab;
         let all = self.listed(tab, past);
@@ -463,7 +463,6 @@ impl Ui {
         if self.news.is_folded() || !self.news.stands {
             return self.draw_opener(gpu, cache, batch);
         }
-        let _ = (sets, white);
         if tab != Tab::Notes {
             self.news.read = self.news.chat.len();
         }
@@ -478,8 +477,7 @@ impl Ui {
         let (pointer, touch) = (self.pointer, self.touch);
         let over = |at: [f32; 4]| !touch && inside(at, pointer);
         let docked = self.news.spot.is_none();
-        let ground = if see_through() { [GROUND[0], GROUND[1], GROUND[2], 150] } else { GROUND };
-        pen.boxed(&mut kept, (px(12.0) as u32, px(2.0).max(1.0) as u32, ground, AROUND), laid.all);
+        pen.boxed(&mut kept, (px(12.0) as u32, px(2.0).max(1.0) as u32, GROUND, AROUND), laid.all);
         self.news.area = Some(laid.all);
 
         // the lists, how much is new in those that are not open, and the buttons

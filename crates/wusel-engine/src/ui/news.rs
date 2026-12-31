@@ -1,97 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What Settlers IV tells its player and what people say (option `message_list`): a bar over the
-//! lower edge beside the side panel, the same box in three sizes. Its first line always has the
-//! signs of the three lists: everything by time, the chat, and the messages. Folded up, that line is
-//! all: beside the signs stands the last attack, or else the last message, and what is being said;
-//! with nothing to say the box is only as wide as the signs. Open, there are a few lines, of the
-//! messages those somebody can still do something about: one is done when its reason is gone, or when
-//! somebody puts it away. Large, the box is half as high as the screen and an archive: what is done
-//! is there, too, and one chooses what kinds to see. The same message from several places is one
-//! line; every click goes to the next of them.
-//!
-//! Or it is one window as in the original, only easier to read ([`window`]). Enter begins a line, and Enter sends
-//! what is written. Whoever has no keys finds it wherever they read what was said.
+//! What Settlers IV tells its player and what people say: a list by time that is drawn as one window
+//! ([`window`]), all of it, only the chat, or only the messages. Of the messages those are there that somebody can
+//! still do something about: one is done when its reason is gone, or when somebody puts it away. Large, the
+//! window is an archive with what is done, too. The same message from several places is one line; every click
+//! goes to the next of them.
 
 mod window;
 
-use super::edges::LINE;
 use super::script::{Msg, game_seconds, hms};
 use super::signs::{self, Sign, Signs};
 use super::{Ui, UiEvent};
-use crate::objects::{Sets, SpriteCache};
+use crate::objects::SpriteCache;
 use crate::sprite::{Batch, SpriteRef};
-use crate::text::{Align, TextRenderer};
+use crate::text::TextRenderer;
 use std::time::{Duration, Instant};
-use wusel_formats::guidat::Control;
 use wusel_game::game::Game;
 use wusel_game::grid::Pos;
 use wusel_game::idle::Idle;
 use wusel_game::notices::Notice;
 
-/// Values of the option.
-const WITH_TIME: i32 = 1;
-const APART: i32 = 2;
-const ONE: i32 = 3;
-/// Letters: a line, one under the pointer, the time, a name.
-const TEXT: u8 = 9;
-const LIT: u8 = 10;
-const TIME: u8 = 12;
-const NAME: u8 = 11;
-/// From the edge of the box to what is in it.
-const FRAME: f32 = 10.0;
-/// The first line of the box, with the signs of the lists and the buttons.
-const HEAD: f32 = 38.0;
-/// So high is what is said there, and a button with words.
-const WORDS: f32 = 26.0;
-/// A line below it, and with a finger.
-const ROW: f32 = 18.0;
+/// A line for a finger is at least so high.
 const ROW_TOUCH: f32 = 28.0;
-/// From there to the lines.
-const GAP: f32 = 6.0;
-/// With so much room, the folded bar has a message and what is being said beside each other.
-const BOTH: f32 = 700.0;
-/// The frame of a box: how wide it is on the left and above, and on the right, where it has a shadow.
-const RIM: f32 = 8.0;
-const RIGHT: f32 = 14.0;
-/// What the ground gets behind lines and signs, so that they are easy to read.
-const SHADE: [u8; 4] = [0, 0, 0, 96];
-/// The ground of a sign, that of one under the pointer, and the light behind that of the open list.
-const DARK: [u8; 4] = [0, 0, 0, 130];
-const LESS: [u8; 4] = [0, 0, 0, 50];
-const LIGHT: [u8; 4] = [255, 206, 70, 120];
-/// So large are the sign of a list, an arrow and the sign before a line, and so much room has that.
-const SIGN: f32 = 32.0;
-const ARROW: f32 = 24.0;
-/// What a sign has around it on both sides together, with its frame.
-const AROUND: f32 = 14.0;
-const MARK: f32 = 22.0;
-const BESIDE: f32 = 24.0;
-/// So long what somebody says stands there if the box is closed.
-const TALK: Duration = Duration::from_secs(15);
-/// The window of the original with its buttons (older, newer), and the small picture that opens it.
-const WINDOW: usize = 64;
-const ICON: usize = 59;
-const BUTTONS: [u16; 2] = [966, 967];
-
-/// The messages stand on solid ground, with the time.
-pub(super) fn with_time() -> bool {
-    crate::options::value("message_list") == WITH_TIME
-}
-
-pub(super) fn apart() -> bool {
-    crate::options::value("message_list") == APART
-}
-
-/// One window for all of it.
-pub(super) fn one() -> bool {
-    crate::options::value("message_list") == ONE
-}
-
-/// The land shines through behind what people say, as behind the original's window.
-pub(super) fn see_through() -> bool {
-    crate::options::on("chat_see_through")
-}
 
 /// Where a message comes from: the place, the building there and since when (in ticks).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -171,22 +101,21 @@ enum Size {
 }
 
 impl Size {
-    /// As the player left it.
+    /// As the player left it: it is there until somebody closes it.
     fn kept() -> Size {
         match crate::settings::now().message_bar {
-            1 => Size::Open,
             2 => Size::Large,
-            // (the one window is there until somebody closes it)
-            0 if one() => Size::Open,
-            _ => Size::Folded,
+            3 => Size::Folded,
+            _ => Size::Open,
         }
     }
 
     /// How the settings keep it.
     fn number(self) -> u8 {
         match self {
-            Size::Folded if one() => 3,
-            size => size as u8,
+            Size::Open => 1,
+            Size::Large => 2,
+            Size::Folded => 3,
         }
     }
 }
@@ -194,25 +123,17 @@ impl Size {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Press {
     Tab(Tab),
-    Older,
-    Newer,
     Size(Size),
     /// The message with this number: there, or away with it.
     Go(usize),
     Away(usize),
     /// Its place in the second view of the map.
     Look(usize),
-    /// All of the open ones.
-    AllAway,
-    /// Of the archive: this kind, or not.
-    Kind(usize),
     Write,
     /// Whom the line is for: the next ones.
     Hearers,
     /// What was said as the so-manieth: the right button copies it.
     Said(usize),
-    /// The chat begins anew here.
-    Clear,
     /// The one window goes back to its usual place.
     PutBack,
     /// How far back its lines are.
@@ -231,11 +152,9 @@ struct Row {
     entry: Entry,
     first: bool,
     text: String,
-    /// All of it if it had to be cut.
-    full: Option<String>,
 }
 
-/// Kinds in the archive: fights and losses, what is missing, all other messages.
+/// Kinds of messages: fights and losses, what is missing, all other messages.
 const KINDS: usize = 3;
 const FIGHT: usize = 0;
 
@@ -255,16 +174,11 @@ fn by_time(notes: impl Iterator<Item = (usize, u32)>, talk: impl Iterator<Item =
     all.into_iter().map(|e| e.1).collect()
 }
 
-/// A line as it is drawn, and what it says in full if it had to be cut.
-type Cut = (String, Option<String>);
-
 pub struct News {
     size: Size,
     tab: Tab,
     /// So many lines back.
     back: usize,
-    /// Kinds that are not to be seen in the archive.
-    without: [bool; KINDS],
     chat: Vec<Said>,
     /// So many of these lines somebody has cleared away.
     cleared: usize,
@@ -276,10 +190,7 @@ pub struct News {
     staged: usize,
     /// So many of the others were said in the lobby, where everybody has read them.
     before: usize,
-    /// When the last line came.
-    talk: Option<Instant>,
     typing: Option<String>,
-    may_chat: bool,
     /// Somebody can write here, if only for the game.
     may_write: bool,
     /// Whom the lines are for, if there is a choice, and how all of them are called.
@@ -313,16 +224,13 @@ impl Default for News {
             size: Size::kept(),
             tab: Tab::All,
             back: 0,
-            without: [false; KINDS],
             chat: Vec::new(),
             cleared: 0,
             copied: None,
             read: 0,
             staged: 0,
             before: 0,
-            talk: None,
             typing: None,
-            may_chat: false,
             may_write: false,
             to: None,
             hearers: Vec::new(),
@@ -352,85 +260,7 @@ impl News {
             // (whoever answers has read what was there)
             self.read = self.chat.len();
         }
-        if !known {
-            self.talk = Some(Instant::now());
-        }
     }
-}
-
-/// So high is a line.
-fn line_of(touch: bool) -> f32 {
-    if touch { ROW_TOUCH } else { ROW }
-}
-
-/// How high the box is on a screen of this height: the same for all lists.
-fn high(size: Size, touch: bool, screen: f32) -> f32 {
-    let few = if touch || screen < 700.0 {
-        3
-    } else if screen < 1000.0 {
-        5
-    } else {
-        7
-    };
-    let (line, edges) = (line_of(touch), 2.0 * FRAME + HEAD);
-    let lines = match size {
-        Size::Folded => return edges,
-        Size::Open => few,
-        Size::Large => (((screen / 2.0 - edges - GAP) / line) as usize).max(few + 2),
-    };
-    edges + GAP + lines as f32 * line
-}
-
-/// The first line of the box: the places of the signs and of the buttons at the right end, both as
-/// high as a finger needs, and what is free between them.
-struct Head {
-    tabs: [[f32; 4]; 3],
-    /// Larger or smaller; `None`: it is folded up.
-    size: Option<[f32; 4]>,
-    fold: [f32; 4],
-    free: [f32; 4],
-}
-
-/// `counts`: how wide the numbers beside the signs are. `wide`: the whole width; otherwise the box is
-/// only as wide as the signs and the button, and that is given back with it.
-fn head([x, y, w, _]: [f32; 4], counts: [f32; 3], size: Size, wide: bool) -> (Head, f32) {
-    let button = SIGN + AROUND;
-    let high = FRAME + HEAD + if size == Size::Folded { FRAME } else { GAP / 2.0 };
-    let mut left = x + FRAME;
-    let tabs = counts.map(|count| {
-        let at = [left, y, button + count, high];
-        left += at[2];
-        at
-    });
-    let end = if wide { x + w } else { left + button + RIGHT };
-    let mut right = end - RIGHT;
-    let mut place = || {
-        right -= button;
-        [right, y, button, high]
-    };
-    let fold = place();
-    let size = (size != Size::Folded).then(place);
-    let free = [left + 8.0, y + FRAME, (right - left - 16.0).max(0.0), HEAD];
-    (Head { tabs, size, fold, free }, end - x)
-}
-
-/// What the folded bar says of the message and the line of the chat it could show, each with its
-/// time: both, or with room for one the newer one.
-fn said_folded(note: Option<(Entry, u32)>, talk: Option<(Entry, u32)>, both: bool) -> Vec<Entry> {
-    match (note, talk) {
-        (Some(note), Some(talk)) if !both => vec![if talk.1 > note.1 { talk.0 } else { note.0 }],
-        _ => note.into_iter().chain(talk).map(|e| e.0).collect(),
-    }
-}
-
-/// What a box has within its frame.
-fn within([x, y, w, h]: [f32; 4]) -> [f32; 4] {
-    [x + RIM, y + RIM, w - RIM - RIGHT, h - 2.0 * RIM]
-}
-
-/// Where lines stand in a box.
-fn lines_in([x, y, w, h]: [f32; 4]) -> [f32; 4] {
-    [x + FRAME + 4.0, y + FRAME, w - FRAME - RIGHT - 8.0, h - 2.0 * FRAME]
 }
 
 fn inside([x, y, w, h]: [f32; 4], (px, py): (f32, f32)) -> bool {
@@ -515,10 +345,6 @@ impl News {
         Some((thing, Some(self.area.unwrap_or(thing))))
     }
 
-    fn talks(&self) -> bool {
-        self.talk.is_some_and(|t| t.elapsed() < TALK)
-    }
-
     /// Where the box is.
     pub(super) fn area(&self) -> Option<[f32; 4]> {
         self.area
@@ -526,15 +352,6 @@ impl News {
 
     pub(super) fn is_folded(&self) -> bool {
         self.size == Size::Folded
-    }
-
-    /// How much is to be seen now, and of which list: who writes while it is folded up sees what is
-    /// said.
-    fn shown(&self) -> (Size, Tab) {
-        match self.is_folded() && self.typing.is_some() {
-            true => (Size::Open, Tab::Chat),
-            false => (self.size, self.tab),
-        }
     }
 
     /// Where the box ends at the right, if it is there (and not somewhere over the land).
@@ -586,49 +403,28 @@ impl Ui {
         }
         news.may_write = write;
         news.typing = typing.map(str::to_string);
-        news.may_chat = chat.is_some();
         (news.to, news.hearers) = chat.map_or((None, Vec::new()), |c| (c.to, c.all));
     }
 
     /// For pictures: a line as if somebody had said it.
     pub fn stage(&mut self, who: &str, by: u8, text: &str) {
         self.news.chat.push(Said { tick: self.script.tick, who: who.into(), named: who.find(" (").unwrap_or(who.len()), to: if who.contains(" (") { Audience::Allies } else { Audience::All }, by: Some(by), text: text.into() });
-        (self.news.staged, self.news.may_chat, self.news.talk) = (self.news.chat.len(), true, Some(Instant::now()));
+        (self.news.staged, self.news.may_write) = (self.news.chat.len(), true);
     }
 
     /// The chat is not drawn over the land, but here.
     pub fn has_chat(&self) -> bool {
-        (apart() || one()) && !self.script.tutorial_game
+        !self.script.tutorial_game
     }
 
 
-    /// The line for writing is there: somebody writes, or a finger needs it to begin.
-    fn has_line(&self) -> bool {
-        self.news.typing.is_some() || self.touch && self.news.may_chat
-    }
-
-    /// When a line was said.
-    pub fn said_at(&self, n: usize) -> Option<String> {
-        with_time().then(|| self.news.chat.get(n).map(|s| hms(game_seconds(s.tick))))?
-    }
-
-    /// Ground for lines over the land, if they are to have one.
-    pub fn draw_talk_ground(&self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, area: [f32; 4]) {
-        if with_time() && !see_through() {
-            self.draw_ground(gpu, cache, sets, batch, area);
-        }
-    }
-
-    /// Once per frame: what is done, and which window there is after a change of the options.
+    /// Once per frame: what is done.
     pub(super) fn news_frame(&mut self, g: &Game) {
         if !self.has_chat() {
             self.news.area = None;
             self.news.drawn.clear();
             return;
         }
-        // (the original's window, and what opens it)
-        let window = self.message_window();
-        self.open.retain(|d| d.container != ICON && Some(d.container) != window);
         if self.news.looked / 14 == g.tick / 14 {
             return;
         }
@@ -644,34 +440,17 @@ impl Ui {
         }
     }
 
-    /// What a list has, the oldest first. `past`: what is done, too, but only of the chosen kinds.
+    /// What a list has, the oldest first. `past`: what is done, too.
     fn listed(&self, tab: Tab, past: bool) -> Vec<Entry> {
-        let without = &self.news.without;
-        let to_see = |m: &Msg| !m.hidden && if past { !without[sort_of(m.kind)] } else { !m.done };
+        let to_see = |m: &Msg| !m.hidden && (past || !m.done);
         let notes = self.script.messages.iter().enumerate().filter(|(_, m)| tab != Tab::Chat && to_see(m));
         let said = self.news.chat.iter().enumerate().skip(self.news.cleared).filter(|_| tab != Tab::Notes);
         by_time(notes.map(|(n, m)| (n, m.tick)), said.map(|(n, s)| (n, s.tick)))
     }
 
-    /// What the folded bar says: the last attack or what must be seen, or else the last message, and
-    /// what was said just now. `both`: there is room for the two.
-    fn headline(&self, both: bool) -> Vec<Entry> {
-        let notes = || self.script.messages.iter().enumerate().filter(|(_, m)| !m.hidden && !m.done);
-        let first = notes().rfind(|(_, m)| m.forced || sort_of(m.kind) == FIGHT);
-        let note = first.or_else(|| notes().next_back()).map(|(n, m)| (Entry::Note(n), m.tick));
-        let talk = self.news.chat.len().checked_sub(1).filter(|n| *n >= self.news.cleared && self.news.talks()).map(|n| (Entry::Talk(n), self.news.chat[n].tick));
-        said_folded(note, talk, both)
-    }
-
-    /// How many messages wait for somebody.
-    pub(super) fn waiting(&self) -> usize {
-        self.script.messages.iter().filter(|m| !m.hidden && !m.done && !m.passing).count()
-    }
-
     /// The box gets this size, now and in the next match.
     fn size_news(&mut self, size: Size) {
         (self.news.size, self.news.back) = (size, 0);
-        self.script.blink &= size == Size::Folded;
         crate::settings::update(|s| s.message_bar = size.number());
     }
 
@@ -689,23 +468,12 @@ impl Ui {
         if !self.news.covers(x, y) {
             return None;
         }
-        if one() && self.window_press(x, y) {
+        if self.window_press(x, y) {
             return Some(UiEvent::Clicked);
         }
         let press = self.news.drawn.iter().rev().find(|d| inside(d.0, (x, y))).map(|d| d.1);
         match press {
-            Some(Press::Tab(tab)) => {
-                (self.news.tab, self.news.back) = (tab, 0);
-                if self.news.is_folded() {
-                    self.size_news(Size::Open);
-                }
-            }
-            Some(Press::Older) => self.news.back += 1,
-            Some(Press::Newer) => self.news.back = self.news.back.saturating_sub(1),
-            Some(Press::Kind(n)) => {
-                self.news.without[n] = !self.news.without[n];
-                self.news.back = 0;
-            }
+            Some(Press::Tab(tab)) => (self.news.tab, self.news.back) = (tab, 0),
             Some(Press::Size(size)) => self.size_news(size),
             Some(Press::Go(n)) => return Some(self.follow_message(n)),
             Some(Press::Look(n)) => self.look_at_message(n),
@@ -715,10 +483,8 @@ impl Ui {
                     (m.hidden, m.done) = (m.done, true);
                 }
             }
-            Some(Press::AllAway) => self.script.messages.iter_mut().for_each(|m| m.done = true),
             Some(Press::Write) => return Some(UiEvent::Write),
             Some(Press::Hearers) => return Some(UiEvent::Hearers),
-            Some(Press::Clear) => _ = self.clear_chat(),
             Some(Press::Said(_) | Press::PutBack | Press::Rail) | None => {}
         }
         Some(UiEvent::Clicked)
@@ -751,187 +517,13 @@ impl Ui {
         true
     }
 
-    /// The box: its first line, and what there is below it.
-    pub(super) fn draw_news(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
+    /// The window, if there is one in this match.
+    pub(super) fn draw_news(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch) {
         self.news.drawn.clear();
         self.news.area = None;
-        if !self.has_chat() {
-            return;
+        if self.has_chat() {
+            self.draw_window(gpu, cache, batch);
         }
-        if one() {
-            return self.draw_one(gpu, cache, sets, batch, white);
-        }
-        let (width, height) = (self.screen.0 as f32, self.screen.1 as f32);
-        let (size, tab) = self.news.shown();
-        let wide = (width - self.beside_pages(high(size, self.touch, height))).max(200.0).min(width);
-        let folded = size == Size::Folded;
-        let talks = matches!(tab, Tab::All | Tab::Chat);
-        if !folded && talks {
-            self.news.read = self.news.chat.len();
-        }
-        let says = if folded { self.headline(true) } else { Vec::new() };
-        let new = [0, self.news.chat.len().saturating_sub(self.news.read), self.waiting()];
-        let numbers = new.map(|n| if n > 0 { n.to_string() } else { String::new() });
-        // (with room for the thicker frame of the open list)
-        let counts = [0, 1, 2].map(|n| if new[n] > 0 { self.text.line_width(&numbers[n], NAME).ceil() + 8.0 } else { 0.0 });
-        let high = high(size, self.touch, height);
-        let area = [width - wide, height - high, wide, high];
-        let (head, wide) = head(area, counts, size, !folded || !says.is_empty());
-        let area = [area[0], area[1], wide, high];
-        if see_through() {
-            batch.push_rect(white, area, [0, 0, 0, 128]);
-        } else {
-            self.draw_box(gpu, cache, sets, batch, area);
-            batch.push_rect(white, within(area), SHADE);
-        }
-        self.news.area = Some(area);
-        if folded {
-            // (all of it opens the box but for a message with a place)
-            self.news.drawn.push((area, Press::Size(Size::Open), None));
-        }
-        self.draw_signs(gpu, cache, sets, batch, white, &head, &numbers, (size, tab));
-        if folded {
-            return self.draw_headline(gpu, cache, batch, white, head.free);
-        }
-        self.draw_choices(gpu, cache, sets, batch, white, head.free, tab, size == Size::Large);
-        let line = line_of(self.touch);
-        let mut inner = lines_in(area);
-        (inner[1], inner[3]) = (inner[1] + HEAD + GAP, inner[3] - HEAD - GAP);
-        if talks && self.has_line() {
-            inner[3] -= line;
-            self.draw_writing(gpu, cache, batch, white, [inner[0], inner[1] + inner[3], inner[2], line]);
-        }
-        self.draw_lines(gpu, cache, sets, batch, white, inner, line, tab, size == Size::Large);
-    }
-
-    /// The signs of the lists, and the buttons at the right end, each in a thin golden frame. That of
-    /// the open list is twice as thick, and full of light. What a sign stands for is said at the
-    /// pointer; how much is new, beside it.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_signs(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef, head: &Head, numbers: &[String; 3], (size, now): (Size, Tab)) {
-        // (a finger does not stay where it has pressed)
-        let (folded, touch, pointer) = (size == Size::Folded, self.touch, self.pointer);
-        let over = |at: [f32; 4]| !touch && inside(at, pointer);
-        let lists = [(Tab::All, Sign::All, tr!("messages-all")), (Tab::Chat, Sign::Talk, tr!("messages-chat")), (Tab::Notes, Sign::Note, tr!("messages-notes"))];
-        for (((tab, sign, name), at), count) in lists.into_iter().zip(head.tabs).zip(numbers) {
-            let open = !folded && tab == now;
-            let lit = over(at);
-            self.draw_place(gpu, cache, sets, batch, white, at, open, lit);
-            let colour = if open || lit { signs::BRIGHT } else { signs::GOLD };
-            let (left, top, beside) = (at[0] + AROUND / 2.0, at[1] + FRAME, at[2] - SIGN - AROUND);
-            self.news.signs.draw(gpu, cache, batch, sign, colour, [left, top, SIGN, HEAD]);
-            self.text.draw(gpu.0, gpu.1, &mut cache.atlas, batch, count, NAME, [left + SIGN + 2.0, top, beside, HEAD], Align::Left, true, false);
-            self.news.drawn.push((at, Press::Tab(tab), Some(name)));
-        }
-        let fold = if folded { (Sign::Up, Size::Open, tr!("messages-unfold")) } else { (Sign::Down, Size::Folded, tr!("messages-fold")) };
-        let other = if size == Size::Large { (Sign::Smaller, Size::Open, tr!("messages-smaller")) } else { (Sign::Larger, Size::Large, tr!("messages-larger")) };
-        for (at, (sign, to, name)) in [(Some(head.fold), fold), (head.size, other)] {
-            let Some(at) = at else { continue };
-            let colour = if over(at) { signs::BRIGHT } else { signs::GOLD };
-            self.draw_place(gpu, cache, sets, batch, white, at, false, over(at));
-            let place = [at[0] + (at[2] - ARROW) / 2.0, at[1] + FRAME + (HEAD - ARROW) / 2.0, ARROW, ARROW];
-            self.news.signs.draw(gpu, cache, batch, sign, colour, place.map(f32::round));
-            self.news.drawn.push((at, Press::Size(to), Some(name)));
-        }
-    }
-
-    /// Where a sign stands.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_place(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef, [x, y, w, _]: [f32; 4], open: bool, lit: bool) {
-        let smaller = |[x, y, w, h]: [f32; 4], by: f32| [x + by, y + by, w - 2.0 * by, h - 2.0 * by];
-        let mut at = [x + 2.0, y + FRAME, w - 4.0, HEAD];
-        self.draw_golden(gpu, cache, sets, batch, at);
-        if open {
-            at = smaller(at, LINE);
-            self.draw_golden(gpu, cache, sets, batch, at);
-        }
-        let ground = if open { LIGHT } else if lit { LESS } else { DARK };
-        batch.push_rect(white, smaller(at, LINE), ground);
-    }
-
-    /// What the folded bar says, beside its signs.
-    fn draw_headline(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch, white: &SpriteRef, [x, y, w, h]: [f32; 4]) {
-        let says = self.headline(w >= BOTH);
-        let each = w / says.len().max(1) as f32;
-        for (n, entry) in says.into_iter().enumerate() {
-            let at = [(x + n as f32 * each).round(), y + (h - WORDS) / 2.0, (each - 8.0).round(), WORDS];
-            let room = at[2] - self.before() - self.eye_of(entry, WORDS);
-            if let Some(row) = self.rows_of(entry, room, true).into_iter().next() {
-                self.draw_row(gpu, cache, batch, white, &row, at, false);
-            }
-        }
-    }
-
-    /// One of the original window's buttons, in the middle of a place.
-    fn draw_window_button(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, n: usize, at: [f32; 4]) {
-        let is = |k: &&Control| k.id == BUTTONS[n];
-        let Some(image) = self.container(WINDOW).and_then(|c| c.controls.iter().find(is)).map(|k| k.image) else { return };
-        let lit = u8::from(inside(at, self.pointer));
-        let Some(gfx) = sets.get(self.set) else { return };
-        if let Some(s) = self.image(device, queue, cache, gfx, image, lit) {
-            let place = [(at[0] + (at[2] - s.size[0]) / 2.0).round(), (at[1] + (at[3] - s.size[1]) / 2.0).round()];
-            batch.push(&s, place, [255; 4]);
-        }
-    }
-
-    /// In the first line of the open box: all messages are done, and in the archive the kinds to see;
-    /// the chat can begin anew.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_choices(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef, [x, y, w, h]: [f32; 4], tab: Tab, past: bool) {
-        let mut choices = Vec::new();
-        let mut left = x;
-        if past && tab != Tab::Chat {
-            for (n, name) in [tr!("messages-fights"), tr!("messages-lacks"), tr!("messages-other")].into_iter().enumerate() {
-                let wide = self.text.line_width(&name, NAME).ceil() + 18.0;
-                choices.push((left, wide, Press::Kind(n), name, !self.news.without[n]));
-                left += wide + 5.0;
-            }
-        }
-        let last = if tab == Tab::Chat {
-            (self.news.chat.len() > self.news.cleared).then(|| (Press::Clear, tr!("messages-clear")))
-        } else {
-            (self.waiting() > 1).then(|| (Press::AllAway, tr!("messages-all-away")))
-        };
-        if let Some((press, name)) = last {
-            let wide = self.text.line_width(&name, NAME).ceil() + 18.0;
-            choices.push(((x + w - wide).max(left + 8.0), wide, press, name, false));
-        }
-        for (left, wide, press, name, on) in choices {
-            if left + wide > x + w {
-                break;
-            }
-            let tall = if self.touch { h } else { WORDS };
-            let at = [left, y + ((h - tall) / 2.0).round(), wide, tall];
-            self.draw_button(gpu, cache, sets, batch, white, at, on, inside(at, self.pointer));
-            self.text.draw(gpu.0, gpu.1, &mut cache.atlas, batch, &name, NAME, at, Align::Center, true, false);
-            self.news.drawn.push((at, press, None));
-        }
-    }
-
-    /// Two arrows at the right end of the rows if there is more than fits; what is left for them.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_arrows(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, [x, y, w, h]: [f32; 4], more: bool) -> f32 {
-        const SIDE: f32 = 25.0;
-        for (n, top, press) in [(0, y, Press::Older), (1, y + h - SIDE, Press::Newer)] {
-            let at = [x + w - SIDE, top, SIDE, SIDE];
-            if more {
-                self.draw_window_button(gpu, cache, sets, batch, n, at);
-                self.news.drawn.push((at, press, None));
-            }
-        }
-        w - SIDE - 4.0
-    }
-
-    /// As much of a line as fits, and all of it if that is not everything.
-    fn cut(&mut self, text: &str, font: u8, room: f32) -> Cut {
-        let short = self.shortened(text, font, room);
-        let all = (short != text).then(|| text.to_string());
-        (short, all)
-    }
-
-    /// What stands before the words of a line: the time and a small picture.
-    fn before(&mut self) -> f32 {
-        self.text.line_width("0:00:00", TIME).ceil() + 8.0 + BESIDE
     }
 
     /// How much room the eye of a message takes (with fewer pages in the panel: `in_land.rs`).
@@ -941,162 +533,15 @@ impl Ui {
         if self.is_modern() && (m.pos.is_some() || !m.spots.is_empty()) { line } else { 0.0 }
     }
 
-    /// The lines for one entry. `one`: no more than a line.
-    fn rows_of(&mut self, entry: Entry, room: f32, one: bool) -> Vec<Row> {
-        match entry {
-            Entry::Note(n) => {
-                let Msg { text, spots, .. } = &self.script.messages[n];
-                let text = if spots.len() > 1 { format!("{text} (×{})", spots.len()) } else { text.clone() };
-                let (text, full) = self.cut(&text, TEXT, room);
-                vec![Row { entry, first: true, text, full }]
-            }
-            Entry::Talk(n) => {
-                let Said { who, text, .. } = &self.news.chat[n];
-                let whole = format!("{who}: {text}");
-                if one {
-                    let (text, full) = self.cut(&whole, TEXT, room);
-                    return vec![Row { entry, first: true, text, full }];
-                }
-                let letters = &mut self.text;
-                let lines = crate::painter::wrap(&whole, room, |s| letters.line_width(s, TEXT));
-                lines.into_iter().enumerate().map(|(i, text)| Row { entry, first: i == 0, text, full: None }).collect()
-            }
-        }
-    }
-
-    /// The lines of a list with the newest last, as in the original's window.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_lines(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef, [x, y, w, h]: [f32; 4], line: f32, tab: Tab, past: bool) {
-        let room = ((h / line) as usize).max(1);
-        let all = self.listed(tab, past);
-        if all.is_empty() {
-            let text = match tab {
-                Tab::Chat => tr!("messages-none-said"),
-                _ if past => tr!("messages-none-done"),
-                _ => tr!("messages-none"),
-            };
-            self.text.draw(gpu.0, gpu.1, &mut cache.atlas, batch, &text, TEXT, [x + 4.0, y, w, line], Align::Left, true, false);
-            return;
-        }
-        // every line from the last one up, until there are enough
-        let wide = w - 29.0 - self.before() - line - 4.0;
-        let wanted = room + self.news.back + 1;
-        let mut rows: Vec<Row> = Vec::new();
-        for &entry in all.iter().rev() {
-            let wide = wide - self.eye_of(entry, line);
-            rows.extend(self.rows_of(entry, wide, false).into_iter().rev());
-            if rows.len() >= wanted {
-                break;
-            }
-        }
-        rows.reverse();
-        self.news.back = self.news.back.min(rows.len().saturating_sub(room));
-        let w = self.draw_arrows(gpu, cache, sets, batch, [x, y, w, room as f32 * line], rows.len() > room);
-        for (n, row) in rows[window(rows.len(), self.news.back, room)].iter().enumerate() {
-            self.draw_row(gpu, cache, batch, white, row, [x, y + n as f32 * line, w, line], true);
-        }
-    }
-
-    /// One line. `away`: messages have a button to put them away.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_row(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch, white: &SpriteRef, row: &Row, at: [f32; 4], away: bool) {
-        let (device, queue) = gpu;
-        let [x, y, w, line] = at;
-        let time = self.before() - BESIDE;
-        let text = [x + time + BESIDE, y, w, line];
-        let (tick, sign, colour, note) = match row.entry {
-            Entry::Note(n) => {
-                let m = &self.script.messages[n];
-                if !m.done && sort_of(m.kind) == FIGHT {
-                    batch.push_rect(white, at, [176, 18, 18, 110]);
-                }
-                let colour = match sort_of(m.kind) {
-                    _ if m.done => signs::PALE,
-                    FIGHT => signs::RED,
-                    _ => signs::ORANGE,
-                };
-                (m.tick, Sign::Note, colour, Some((n, m.done, m.pos.is_some() || !m.spots.is_empty())))
-            }
-            Entry::Talk(n) => {
-                let Said { tick, by, .. } = &self.news.chat[n];
-                (*tick, Sign::Talk, by.map_or(signs::PALE, |by| self.worn.rgb(by.saturating_sub(1))), None)
-            }
-        };
-        if row.first {
-            self.text.draw(device, queue, &mut cache.atlas, batch, &hms(game_seconds(tick)), TIME, [x, y, time, line], Align::Left, true, false);
-            let side = (line - 1.0).min(MARK);
-            self.news.signs.draw(gpu, cache, batch, sign, colour, [x + time, y + ((line - side) / 2.0).floor(), MARK, side]);
-        }
-        let button = [x + w - line, y, line, line];
-        let eye = self.eye_of(row.entry, line);
-        let look = [x + w - if away { 2.0 * line } else { line }, y, line, line];
-        let on_eye = eye > 0.0 && inside(look, self.pointer);
-        let on_button = away && note.is_some() && inside(button, self.pointer) || on_eye;
-        let over = note.is_some_and(|n| n.2) && inside(at, self.pointer) && !on_button;
-        self.text.draw(device, queue, &mut cache.atlas, batch, &row.text, if over { LIT } else { TEXT }, text, Align::Left, true, false);
-        if let Entry::Talk(n) = row.entry
-            && away
-        {
-            const SHOWN: Duration = Duration::from_secs(3);
-            let copied = self.news.copied.is_some_and(|(c, when)| c == n && when.elapsed() < SHOWN);
-            self.news.drawn.push((at, Press::Said(n), Some(if copied { tr!("messages-copied") } else { tr!("messages-copy") })));
-        }
-        let Some((n, done, place)) = note else { return };
-        if place || away {
-            self.news.drawn.push((at, Press::Go(n), row.full.clone()));
-        }
-        if eye > 0.0 {
-            let side = (line - 2.0).min(MARK);
-            let place = [look[0] + ((line - side) / 2.0).floor(), y + ((line - side) / 2.0).floor(), side, side];
-            self.news.signs.draw(gpu, cache, batch, Sign::Eye, if on_eye { signs::BRIGHT } else { signs::GOLD }, place);
-            self.news.drawn.push((look, Press::Look(n), Some(tr!("ui-view-look"))));
-        }
-        if away {
-            self.text.draw(device, queue, &mut cache.atlas, batch, "×", if on_button && !on_eye { LIT } else { TEXT }, button, Align::Center, true, false);
-            self.news.drawn.push((button, Press::Away(n), Some(if done { tr!("messages-drop") } else { tr!("messages-away") })));
-        }
-    }
-
     /// From where to where the line reaches down the screen that somebody writes; `None`: not here.
     pub fn writing_at(&self) -> Option<[f32; 2]> {
         let at = self.news.drawn.iter().find(|d| matches!(d.1, Press::Write))?.0;
         self.news.typing.is_some().then_some([at[1], at[1] + at[3]])
     }
-
-    /// The line somebody writes, or where to click for it.
-    fn draw_writing(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch, white: &SpriteRef, [x, y, w, line]: [f32; 4]) {
-        let mut at = [x, y, w, line];
-        if let Some((to, _)) = self.news.to.clone() {
-            let wide = (self.text.line_width(&to, NAME).ceil() + 14.0).min(at[2] / 2.0);
-            let button = [at[0], at[1], wide, line];
-            super::glance::outline(batch, white, button, super::glance::UNDER);
-            self.text.draw(device, queue, &mut cache.atlas, batch, &to, NAME, [button[0] + 5.0, button[1], wide - 8.0, line], Align::Left, true, false);
-            self.news.drawn.push((button, Press::Hearers, Some(tr!("chat-to-hint"))));
-            (at[0], at[2]) = (at[0] + wide + 4.0, at[2] - wide - 4.0);
-        }
-        super::glance::outline(batch, white, at, if self.news.typing.is_some() { super::glance::CHOSEN } else { super::glance::UNDER });
-        let (text, font) = match &self.news.typing {
-            Some(typed) => (tail(&mut self.text, &format!("{typed}_"), at[2] - 10.0), TEXT),
-            None => (tr!("messages-write"), TIME),
-        };
-        self.text.draw(device, queue, &mut cache.atlas, batch, &text, font, [at[0] + 5.0, at[1], at[2], line], Align::Left, true, false);
-        self.news.drawn.push((at, Press::Write, None));
-    }
-}
-
-/// The end of what is typed, as much as there is room for.
-fn tail(text: &mut TextRenderer, typed: &str, room: f32) -> String {
-    let mut from = 0;
-    while text.line_width(&typed[from..], TEXT) > room {
-        let Some(c) = typed[from..].chars().next() else { break };
-        from += c.len_utf8();
-    }
-    typed[from..].to_string()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::edges::WIDTH as PANEL_WIDTH;
     use super::*;
 
     #[test]
@@ -1114,13 +559,13 @@ mod tests {
         let mut news = News { before: 2, ..News::default() };
         let mut hear = |ours: bool, text: &str| {
             news.hear(0, Heard { who: "Anna".into(), named: 4, to: Audience::All, by: Some(2), text: text.into(), ours });
-            (news.chat.len(), news.read, news.talk.is_some())
+            (news.chat.len(), news.read)
         };
-        assert_eq!(hear(false, "hello"), (1, 1, false));
-        assert_eq!(hear(false, "ready?"), (2, 2, false));
-        assert_eq!(hear(false, "good luck"), (3, 2, true));
-        assert_eq!(hear(true, "you, too"), (4, 4, true), "nobody has to be told what they have said");
-        assert_eq!(hear(false, "thanks"), (5, 4, true));
+        assert_eq!(hear(false, "hello"), (1, 1));
+        assert_eq!(hear(false, "ready?"), (2, 2));
+        assert_eq!(hear(false, "good luck"), (3, 2));
+        assert_eq!(hear(true, "you, too"), (4, 4), "nobody has to be told what they have said");
+        assert_eq!(hear(false, "thanks"), (5, 4));
     }
 
     /// What was only told is there to be read, but the number beside the sign does not count it.
@@ -1131,10 +576,12 @@ mod tests {
         let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
         ui.push_done("saved".into());
         ui.push_state("the look has changed".into());
-        assert_eq!((ui.script.messages.len(), ui.waiting()), (2, 0));
+        ui.script.tick = 1;
+        assert_eq!((ui.script.messages.len(), ui.unseen().0), (2, 0));
         ui.push_forced("not saved".into());
         ui.push_message("somebody is gone".into(), None, false);
-        assert_eq!((ui.script.messages.len(), ui.waiting()), (4, 2));
+        ui.script.messages.iter_mut().for_each(|m| m.tick = 1);
+        assert_eq!((ui.script.messages.len(), ui.unseen().0), (4, 2));
     }
 
     #[test]
@@ -1153,74 +600,6 @@ mod tests {
         assert_eq!([BATTLE, LOSS].map(sort_of), [FIGHT; 2]);
         assert_eq!([RESOURCES, TOOL, HOUSE, SITE].map(sort_of), [1; 4]);
         assert_eq!([FOUND, 0].map(sort_of), [2; 2]);
-    }
-
-    #[test]
-    fn the_end_of_a_long_line() {
-        let mut text = TextRenderer::new().unwrap();
-        assert_eq!(tail(&mut text, "short_", 200.0), "short_");
-        let long = tail(&mut text, "a line that is much too long for so little room äöü_", 100.0);
-        assert!(long.ends_with("äöü_") && text.line_width(&long, TEXT) <= 100.0, "{long}");
-    }
-
-    /// So wide and high is a place for a finger at least.
-    const FINGER: f32 = 44.0;
-
-    /// The screens as the interface sees them: windows, and phones with larger pixels.
-    const SCREENS: [([f32; 2], bool); 7] = [([800.0, 600.0], false), ([1280.0, 720.0], false), ([1920.0, 1080.0], false), ([3840.0, 2160.0], false), ([1200.0, 540.0], true), ([1024.0, 460.0], true), ([1920.0, 1080.0], true)];
-
-    fn meet(a: [f32; 4], b: [f32; 4]) -> bool {
-        a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
-    }
-
-    /// One box in three sizes: each larger than the one before, and there is land above it.
-    #[test]
-    fn folded_open_and_large() {
-        for ([_, screen], touch) in SCREENS {
-            let [folded, open, large] = [Size::Folded, Size::Open, Size::Large].map(|s| high(s, touch, screen));
-            assert!(folded <= 60.0 && folded + 3.0 * line_of(touch) <= open, "{screen} {touch}: {folded} {open}");
-            assert!(open + 2.0 * line_of(touch) <= large && large <= screen * 0.55, "{screen} {touch}: {open} {large}");
-        }
-    }
-
-    /// The signs of all three lists are there in every size and stay where they are; nothing in the
-    /// first line covers anything else, and a finger has enough room.
-    #[test]
-    fn three_signs_in_every_size() {
-        for ([width, screen], touch) in SCREENS {
-            for counts in [[0.0; 3], [0.0, 12.0, 26.0]] {
-                let mut places = Vec::new();
-                for (size, wide) in [(Size::Folded, false), (Size::Folded, true), (Size::Open, true), (Size::Large, true)] {
-                    let tall = high(size, touch, screen);
-                    let area = [PANEL_WIDTH, screen - tall, width - PANEL_WIDTH, tall];
-                    let (head, long) = head(area, counts, size, wide);
-                    assert_eq!(long == area[2], wide);
-                    assert_eq!(head.size.is_some(), size != Size::Folded);
-                    let mut all: Vec<[f32; 4]> = head.tabs.into_iter().chain(head.size).chain([head.fold]).collect();
-                    assert!(all.iter().all(|r| r[2] >= FINGER && r[3] >= FINGER), "{all:?}");
-                    if head.free[2] > 0.0 {
-                        all.push(head.free);
-                    }
-                    for (n, a) in all.iter().enumerate() {
-                        assert!(a[0] >= area[0] && a[0] + a[2] <= area[0] + long && a[1] >= area[1] && a[1] + a[3] <= screen, "{a:?} {area:?}");
-                        assert!(all[..n].iter().all(|b| !meet(*a, *b)), "{all:?}");
-                    }
-                    places.push(head.tabs.map(|t| [t[0], t[1] - area[1], t[2]]));
-                }
-                assert!(places.iter().all(|p| *p == places[0]), "{places:?}");
-            }
-        }
-    }
-
-    /// The folded bar has room for a message and a line of the chat, or shows what is newer.
-    #[test]
-    fn what_the_folded_bar_says() {
-        let (note, talk) = (|tick| Some((Entry::Note(3), tick)), |tick| Some((Entry::Talk(1), tick)));
-        assert_eq!(said_folded(note(5), talk(9), true), [Entry::Note(3), Entry::Talk(1)]);
-        assert_eq!(said_folded(note(5), talk(9), false), [Entry::Talk(1)]);
-        assert_eq!(said_folded(note(9), talk(9), false), [Entry::Note(3)]);
-        assert_eq!(said_folded(None, talk(1), false), [Entry::Talk(1)]);
-        assert!(said_folded(None, None, true).is_empty());
     }
 
     /// What nobody can see in the match goes after a while, all else with its reason.

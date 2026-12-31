@@ -8,7 +8,6 @@ use super::stone::{Stone, quilt};
 use super::{Ui, tables};
 use crate::objects::{Sets, SpriteCache};
 use crate::sprite::{Batch, SpriteRef};
-use wusel_formats::guidat::Container;
 
 /// Surfaces of the side panel, from the small map down to the second view.
 const PANEL: [u16; 5] = [0, 2, 4, 5, 6];
@@ -42,9 +41,6 @@ const SOFT: usize = 9;
 /// So high a piece is put together of it ([`super::stone`]): the first that is as high as the window, so that
 /// nothing of it is seen twice. (Windows higher than the last have it once more, mirrored.)
 const PIECED: [usize; 4] = [720, 1080, 1440, 2160];
-/// The window with the messages: its rows of text and the line for typing.
-const ROWS: std::ops::RangeInclusive<u16> = 958..=961;
-const TYPED: u16 = 969;
 
 /// One side of a box, `long` pixels, made of the same side of a picture of `of` pixels: from
 /// where to where in the picture, and where in the box. The middle is repeated, every other time
@@ -126,22 +122,6 @@ fn lay(batch: &mut Batch, s: &SpriteRef, [x, y]: [f32; 2], across: &[(f32, f32, 
             batch.push_part(s, [x0, y0, w, h], [x + right, y + below, w.abs(), h.abs()], [255; 4]);
         }
     }
-}
-
-/// The window with the messages, `more` pixels wider: the rows grow, what stands at their end
-/// moves along.
-fn widened(window: &Container, more: u16) -> Container {
-    let mut wide = window.clone();
-    wide.width += more;
-    let end = window.controls.iter().filter(|k| ROWS.contains(&k.id)).map(|k| k.x + k.width).max();
-    for k in &mut wide.controls {
-        if ROWS.contains(&k.id) || k.id == TYPED {
-            k.width += more;
-        } else if end.is_some_and(|end| k.x >= end) {
-            k.x += more;
-        }
-    }
-    wide
 }
 
 impl Ui {
@@ -342,18 +322,6 @@ impl Ui {
         outline(batch, white, r, if on { CHOSEN } else { UNDER });
     }
 
-    /// Once per frame: the open window with the messages is as wide as it should be, and at the
-    /// lower edge.
-    pub(super) fn fit_messages(&mut self) {
-        let Some(c) = self.message_window() else { return };
-        let Some(now) = self.container(c).cloned() else { return };
-        let original = self.script.windows.entry(c).or_insert(now).clone();
-        let room = (self.screen.0.min(u16::MAX.into()) as u16).saturating_sub(original.x);
-        let more = if crate::options::on("to_the_edges") { room.saturating_sub(original.width) } else { 0 };
-        let mut window = widened(&original, more);
-        window.y = (self.screen.1.min(u16::MAX.into()) as u16).saturating_sub(window.height);
-        self.dat.containers[c] = Some(window);
-    }
 }
 
 #[cfg(test)]
@@ -442,33 +410,5 @@ mod tests {
             assert!(all.iter().all(|p| p.0.min(p.1) >= EDGE && p.0.max(p.1) <= 168.0 - EDGE), "{all:?}");
             assert_eq!((all[0].2, all.iter().map(|p| (p.1 - p.0).abs()).sum::<f32>()), (0.0, long));
         }
-    }
-
-    #[test]
-    fn rows_grow_and_what_ends_them_moves() {
-        let control = |id, x, width| wusel_formats::guidat::Control {
-            id,
-            x,
-            width,
-            y: 0,
-            height: 20,
-            image: 0,
-            edit_max: 0,
-            edit_flags: 0,
-            pressed_image: 0,
-            tooltip: 0xFFFF,
-            tooltip_extra: 0xFFFF,
-            kind: 19,
-            font: 9,
-            state: 0,
-            group: 0,
-            param2: 0,
-            text_format: 0,
-        };
-        let window = Container { index: 64, slot: 1, x: 206, y: 0, width: 775, height: 98, background: 0, flags: 0, controls: vec![control(958, 24, 720), control(962, 4, 20), control(966, 750, 25), control(968, 765, 10), control(969, 24, 720)] };
-        let wide = widened(&window, 939);
-        assert_eq!(wide.width, 1714);
-        let now: Vec<(u16, u16)> = wide.controls.iter().map(|k| (k.x, k.width)).collect();
-        assert_eq!(now, [(24, 1659), (4, 20), (1689, 25), (1704, 10), (24, 1659)]);
     }
 }
