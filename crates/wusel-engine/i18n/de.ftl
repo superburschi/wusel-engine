@@ -66,6 +66,7 @@ typed-only-host = Das Tempo bestimmt der Gastgeber.
 typed-no-computer = Diesen Computerspieler gibt es nicht.
 typed-cheats-on = Cheats sind hier schon erlaubt.
 typed-ask-first = Das geht nur mit Cheats. /cheats fragt alle, ob sie einverstanden sind.
+typed-ask-later = Nicht alle waren einverstanden. In { $time } min kannst du noch einmal fragen.
 vote-agreed = Alle haben zugestimmt: Cheats sind erlaubt.
 vote-refused = Nicht alle haben zugestimmt: keine Cheats.
 typed-no-chat = Hier gibt es keinen freien Chat, nur Befehle. /help zeigt alle.

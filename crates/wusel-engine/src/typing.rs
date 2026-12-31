@@ -65,6 +65,10 @@ fn why_not(session: &Session, me: u8, typed: &Typed) -> Option<String> {
         Typed::Lose if m.falling(me).is_empty() => Some(tr!("typed-too-late")),
         Typed::Delete if m.vanishing(me).is_empty() => Some(tr!("typed-too-late")),
         Typed::Cheats if m.cheats().allowed() => Some(tr!("typed-cheats-on")),
+        t if (*t == Typed::Cheats || t.needs_cheats()) && !session.is_ranked() && m.cheats_pause(me).is_some() => {
+            let left = m.cheats_pause(me).unwrap_or(0);
+            Some(tr!("typed-ask-later", time = format!("{}:{:02}", left / 60, left % 60).as_str()))
+        }
         Typed::Cheats if session.is_ranked() || !m.may_ask_for_cheats(me) => Some(tr!("typed-no-cheats")),
         t if t.needs_cheats() && m.may_ask_for_cheats(me) && !session.is_ranked() => Some(tr!("typed-ask-first")),
         t if t.needs_cheats() && !m.cheats().allowed() => Some(tr!("typed-no-cheats")),
