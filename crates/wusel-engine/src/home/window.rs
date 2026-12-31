@@ -605,7 +605,7 @@ pub(crate) fn with_figures(m: &Match, o: Outcome) -> Outcome {
     };
     let group = |g: wusel_match::figures::Group| {
         let all: Vec<Figure> = now.iter().filter(|(f, _)| f.group == Some(g)).filter_map(|(f, now)| one(f, now)).collect();
-        (!all.is_empty()).then(|| Figures { name: crate::tr::text(&format!("figures-{}", g.key())), all })
+        (!all.is_empty()).then(|| Figures { name: crate::tr::text(&format!("figures-{}", g.key())), all, folded: false })
     };
     let groups = wusel_match::figures::Group::ALL.into_iter().filter_map(group).collect();
     Outcome { groups, ..o }

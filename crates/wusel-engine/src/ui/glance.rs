@@ -8,6 +8,7 @@
 //! (`below.rs`). The option `stock_view` says which.
 
 use super::below::{self, Part};
+use super::flat;
 use super::guise::Shown;
 use super::panels::{Bind, Stats};
 use super::sidebars::{Band, Member};
@@ -1015,7 +1016,7 @@ impl Ui {
         let mut drawn = Drawn { area: [first[0], first[1], last[0] + last[2] - first[0], last[1] + last[3] - first[1]], cells, below: true, more, ..Drawn::default() };
         if self.glance.open {
             let pic = if self.touch { 28 } else { 24 };
-            self.draw_list(gpu, cache, sets, batch, white, (super::edges::WIDTH as i32 + 4, 4), &mut drawn, pic);
+            self.draw_list(gpu, cache, sets, batch, (super::edges::WIDTH as i32 + 4, 4), &mut drawn, pic);
         }
         if let Some(count) = pull.and_then(|p| shown.get(p.from)) {
             self.draw_slot(gpu, cache, sets, batch, [hover.0 - 17.0, hover.1 - 16.0, 35.0, 58.0], count);
@@ -1102,7 +1103,7 @@ impl Ui {
         let mut drawn = Drawn { area, cells: all.cells, below: true, more: Some(all.more), groups: shown_groups, ..Drawn::default() };
         if self.glance.open {
             let pic = if self.touch { 28 } else { 24 };
-            self.draw_list(gpu, cache, sets, batch, white, (super::edges::WIDTH as i32 + 4, 4), &mut drawn, pic);
+            self.draw_list(gpu, cache, sets, batch, (super::edges::WIDTH as i32 + 4, 4), &mut drawn, pic);
         }
         if let Some(count) = pull.and_then(|p| shown.get(p.from)) {
             let pic = all.pic as f32;
@@ -1198,19 +1199,20 @@ impl Ui {
         let room = Room { right: right as i32, top: 0, width: (right - left) as i32 - back, height: h };
         let mut bar = places::bar(room, sizes, &numbers, people, time);
         // (below the signs at the top, where the two would lie on each other)
-        if let Some((.., sign)) = self.top_signs().into_iter().rfind(|(.., r)| r[0] + r[2] > (bar.area[0] - back) as f32) {
+        if let Some((_, sign)) = self.top_sign().filter(|(_, r)| r[0] + r[2] > (bar.area[0] - back) as f32) {
             bar = places::bar(Room { top: (sign[1] + sign[3]) as i32, ..room }, sizes, &numbers, people, time);
         }
         let places::Bar { area: [x, y, wide, high], cells, time: at_time, sign } = bar;
         let (area, pic) = ([x - back, y, wide + back, high], sizes.pic);
-        self.draw_ground(gpu, cache, sets, batch, rect(area));
+        let sides = flat::Sides { left: true, top: area[1] > 0, right: right < w, bottom: true };
+        self.draw_sign(gpu, cache, batch, rect(area), sides);
         for line in places::sign(sign) {
-            batch.push_rect(white, rect(line), [230, 210, 160, 255]);
+            batch.push_rect(white, rect(line), [0x8d, 0x73, 0x37, 0xff]);
         }
         let to_panel = [x - back, y, back, high];
         let [px, py, pw, ph] = rect(to_panel);
         let plate = [px + 2.0, py + 2.0, pw - 4.0, ph - 4.0];
-        self.draw_button(gpu, cache, sets, batch, white, plate, false, on(&to_panel, self.pointer));
+        self.draw_flat(gpu, cache, batch, plate, false, on(&to_panel, self.pointer));
         self.glance.signs.draw(gpu, cache, batch, Sign::Back, signs::GOLD, [px + 5.0, py + 5.0, pw - 10.0, ph - 10.0]);
         let pull = self.glance.pull.filter(|p| p.pulled);
         let hover = self.pointer;
@@ -1224,13 +1226,13 @@ impl Ui {
             self.draw_count(gpu, cache, sets, batch, rect(cell), pic as f32, count);
         }
         if let (Some(at), Some(clock)) = (at_time, clock) {
-            self.text.draw(device, queue, &mut cache.atlas, batch, &clock, NUMBER, rect(at), Align::Center, true, false);
+            self.say_amid((device, queue), cache, batch, &clock, (16.0, true), flat::INK, rect(at));
         }
         let mut drawn = Drawn { area, cells, clock: true, back: Some(to_panel), ..Drawn::default() };
         if self.glance.open {
             // below the bar and the buttons for fingers
             let top = buttons.map_or(0, |b| (b[1] + b[3]) as i32).max(area[1] + area[3]) + 4;
-            self.draw_list(gpu, cache, sets, batch, white, (left as i32 + 4, top), &mut drawn, sizes.pic);
+            self.draw_list(gpu, cache, sets, batch, (left as i32 + 4, top), &mut drawn, sizes.pic);
         }
         if let Some(count) = pull.and_then(|p| shown.get(p.from)) {
             let at = [hover.0 - pic as f32 / 2.0, hover.1 - pic as f32 / 2.0, (pic + widest + 6) as f32, (pic + 3) as f32];
@@ -1257,7 +1259,7 @@ impl Ui {
     /// Everything there is to choose from, ready sets and where the numbers stand. `corner`: its
     /// left and upper end if there is much room.
     #[allow(clippy::too_many_arguments)]
-    fn draw_list(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef, corner: (i32, i32), drawn: &mut Drawn, pic: i32) {
+    fn draw_list(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, corner: (i32, i32), drawn: &mut Drawn, pic: i32) {
         const HEAD: u8 = 9;
         const GAP: i32 = 12;
         const BUTTON: i32 = 22;
@@ -1299,20 +1301,14 @@ impl Ui {
         }
         let left = list.area[0] + GAP;
         drawn.buttons = rows.into_iter().map(|([x, y, w, h], p)| (moved([left - dx + x, end + y, w, h]), p)).collect();
-        // (one frame is enough: only the golden line)
-        let [x, y, w, h] = rect(list.area);
-        self.draw_green_box(gpu, cache, sets, batch, [x + 5.0, y + 3.0, w - 10.0, h - 9.0]);
-        // (the one of the overview looks like the boxes it belongs to)
-        let font = if self.glance.in_slots() { crate::text::TITLE } else { HEAD };
-        let head = self.shortened(&tr!("counters-choose"), font, list.head[2] as f32);
-        self.text.draw(device, queue, &mut cache.atlas, batch, &head, font, rect(list.head), Align::Center, true, false);
+        self.draw_sign(gpu, cache, batch, rect(list.area), flat::ALL);
+        self.say_amid(gpu, cache, batch, &tr!("counters-choose"), flat::TITLE, flat::NAME, rect(list.head));
         for (&cell, count) in list.cells.iter().zip(&all) {
             let [x, y, w, h] = rect(cell);
             let frame = [x + 1.0, y + 1.0, w - 2.0, h - 2.0];
-            if self.glance.is_chosen(count.what) {
-                outline(batch, white, frame, CHOSEN);
-            } else if on(&cell, self.pointer) {
-                outline(batch, white, frame, UNDER);
+            let (chosen, over) = (self.glance.is_chosen(count.what), on(&cell, self.pointer));
+            if chosen || over {
+                self.draw_flat(gpu, cache, batch, frame, chosen, over);
             }
             let picture = self.glance_picture(gpu, cache, sets, count.what);
             let line = TextRenderer::line_height(SMALL);
@@ -1321,8 +1317,8 @@ impl Ui {
         }
         for (at, press) in &drawn.buttons {
             let chosen = matches!(press, Press::Stand(v) if *v == glance::view());
-            self.draw_button(gpu, cache, sets, batch, white, rect(*at), chosen, on(at, self.pointer));
-            self.text.draw(device, queue, &mut cache.atlas, batch, &label(press), NUMBER, rect(*at), Align::Center, true, false);
+            self.draw_flat(gpu, cache, batch, rect(*at), chosen, on(at, self.pointer));
+            self.say_amid(gpu, cache, batch, &label(press), (14.0, true), if chosen { flat::NAME } else { flat::INK }, rect(*at));
         }
         drawn.list = Some(list);
     }

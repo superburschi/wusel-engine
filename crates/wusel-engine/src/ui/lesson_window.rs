@@ -12,7 +12,7 @@
 use super::edges::WIDTH as PANEL_WIDTH;
 use super::signs::{self, Sign};
 use super::{Ui, UiEvent, tables};
-use crate::objects::{Sets, SpriteCache};
+use crate::objects::SpriteCache;
 use crate::sprite::{Batch, SpriteRef};
 use crate::text::{Align, TextRenderer};
 use std::time::{Duration, Instant};
@@ -45,8 +45,6 @@ const AWAY: f32 = 8.0;
 const LINE: f32 = 26.0;
 const BUTTON: f32 = 28.0;
 const BESIDE: f32 = 12.0;
-/// Behind the letters, so that they are easy to read on any ground.
-const SHADE: [u8; 4] = [0, 0, 0, 120];
 /// So much around a place must be free.
 const FREE: f32 = 46.0;
 /// So long it is over the place before it goes away: whoever moves the view goes past it.
@@ -399,7 +397,7 @@ impl Ui {
         if self.touch { name } else { tr!("lesson-key", name = name.as_str()) }
     }
 
-    pub(super) fn draw_lesson(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
+    pub(super) fn draw_lesson(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch, white: &SpriteRef) {
         self.lesson.drawn.clear();
         if !self.has_lesson_window() {
             self.lesson.area = None;
@@ -527,9 +525,8 @@ impl Ui {
         }
         self.lesson.area = Some(area);
 
-        self.draw_box(gpu, cache, sets, batch, area);
+        self.draw_sign(gpu, cache, batch, area, super::flat::ALL);
         let [x, y, ..] = area;
-        batch.push_rect(white, [x + RIM, y + RIM, wide - RIM - RIGHT, high - 2.0 * RIM], SHADE);
         self.lesson.drawn.push((area, Press::Pull));
         let left = x + RIM + ROOM;
         let mut top = y + RIM + ROOM / 2.0;
@@ -559,7 +556,7 @@ impl Ui {
         }
         self.text.draw_scaled(gpu.0, gpu.1, &mut cache.atlas, batch, &head, HEAD, at, Align::Left, true, k);
         top += line;
-        batch.push_rect(white, [left, top - 2.0, inner, 1.0], [214, 170, 80, 160]);
+        batch.push_rect(white, [left, top - 2.0, inner, 1.0], [0x8d, 0x73, 0x37, 0xd0]);
         top += gap / 2.0;
 
         let mut write = |ui: &mut Ui, rows: &[String], each: f32, font: u8, k: f32, top: &mut f32| {
@@ -578,7 +575,7 @@ impl Ui {
             for (press, name, first, long) in row {
                 let at = [from.round(), top.round(), long, button];
                 if press != Press::Wait {
-                    self.draw_button(gpu, cache, sets, batch, white, at, first, over(at, self));
+                    self.draw_flat(gpu, cache, batch, at, first, over(at, self));
                 }
                 self.text.draw_scaled(gpu.0, gpu.1, &mut cache.atlas, batch, &name, NAME, at, Align::Center, true, k);
                 self.lesson.drawn.push((at, press));

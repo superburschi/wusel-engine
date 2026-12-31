@@ -58,8 +58,6 @@ fn page(title: &str) -> Page {
 
 /// Of a game with a panel at the left edge, or without one.
 fn placed(p: Page, screen: &Screen, panel: bool) -> Page {
-    // (with fingers the bar begins at the edge of the screen: `beside_map`)
-    let panel = panel && !screen.touch;
     let room = screen.w / screen.unit();
     let (land, from) = if panel { (room * 0.109, room * 0.145) } else { (0.0, 0.0) };
     let middle = (land + room) / 2.0;
@@ -192,7 +190,7 @@ fn the_land_is_free() {
                 let ui = alone("night", "en", screen, placed(page, &screen, panel));
                 let (p, s, k) = (ui.rect(BAR).unwrap(), ui.screen(), ui.screen().unit());
                 assert!(p.y >= 44.0 * k && p.y < 0.2 * s.h && p.bottom() <= s.h, "{what}, {name}: {p:?}");
-                let (land, from) = if panel && !s.touch { (s.w * 0.109, s.w * 0.145) } else { (0.0, 0.0) };
+                let (land, from) = if panel { (s.w * 0.109, s.w * 0.145) } else { (0.0, 0.0) };
                 assert!(p.x >= from, "{what}, {name}, panel {panel}: {p:?} covers what is before {from}");
                 assert!((p.x + p.w / 2.0 - (land + s.w) / 2.0).abs() < 0.03 * s.w, "{what}, {name}, panel {panel}: {p:?}");
                 let small = s.h < 800.0 || s.zoom > 1.0 || s.touch;

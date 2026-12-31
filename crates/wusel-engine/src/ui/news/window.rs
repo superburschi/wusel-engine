@@ -6,19 +6,10 @@
 //! two presses on that line do the same. Whoever has written sees the answer: it stays until its cross is pressed.
 
 use super::*;
+use crate::flat::{self, AROUND, BUTTON, CHOSEN, GROUND, INK, Look, NAME, OVER, QUIET};
 
-/// As in `statistics.theme` of `wusel-menu` (a test compares them): the ground, the line around it, the words,
-/// the quieter ones, the ground of a button and of what one writes in, and what is chosen.
-const GROUND: [u8; 4] = [0x16, 0x1b, 0x13, 0xf6];
-const AROUND: [u8; 4] = [0x8d, 0x73, 0x37, 0xd0];
-const INK: [u8; 3] = [0xf4, 0xee, 0xd9];
-const QUIET: [u8; 3] = [0xc9, 0xc3, 0xa9];
-const BUTTON: [u8; 4] = [0x3d, 0x45, 0x29, 0xe8];
-const EDGE_OF_BUTTON: [u8; 4] = [0x5d, 0x67, 0x40, 0xff];
+/// What one writes in, and the rail (as in `statistics.theme` of `wusel-menu`; a test compares them).
 const DEEP: [u8; 4] = [0x0b, 0x0e, 0x09, 0xb0];
-const CHOSEN: [u8; 4] = [0x5a, 0x54, 0x23, 0xc0];
-const CHOSEN_INK: [u8; 3] = [0xff, 0xe7, 0xa3];
-const OVER: [u8; 4] = [0x55, 0x60, 0x3a, 0xff];
 /// What somebody says, and what the game tells: something is missing, and all else. An attack has a ground of its own.
 const SAID: [u8; 3] = [0xe6, 0xe2, 0xd4];
 const TOLD: [u8; 3] = [0xd8, 0xd1, 0xb4];
@@ -119,28 +110,14 @@ pub(super) fn lay([w, h]: [f32; 2], left: f32, touch: bool, large: bool, usual: 
     }
 }
 
+fn meet(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+}
+
 /// The part of its way at which a window stands with its corner here.
 fn part_of([w, h]: [f32; 2], left: f32, [_, _, wide, high]: [f32; 4], (x, y): (f32, f32)) -> (f32, f32) {
     let part = |at: f32, way: f32| if way > 0.0 { (at / way).clamp(0.0, 1.0) } else { 0.0 };
     (part(x - left, w - left - wide), part(y, h - high))
-}
-
-/// A box with round corners as a picture, whose corners are kept when it is drawn larger.
-type Look = (u32, u32, [u8; 4], [u8; 4]);
-
-fn box_picture((round, thick, ground, around): Look) -> (u32, Vec<u8>) {
-    let side = 2 * round.max(thick) + 4;
-    let half = side as f32 / 2.0;
-    let mut out = Vec::with_capacity((side * side * 4) as usize);
-    for n in 0..side * side {
-        let [x, y] = [n % side, n / side].map(|v| (v as f32 + 0.5 - half).abs() - half + round as f32);
-        let d = x.max(0.0).hypot(y.max(0.0)) + x.max(y).min(0.0) - round as f32;
-        let within = (0.5 - d).clamp(0.0, 1.0);
-        let line = if thick == 0 { 0.0 } else { (d + thick as f32 + 0.5).clamp(0.0, 1.0) };
-        let c: [f32; 4] = std::array::from_fn(|i| f32::from(ground[i]) * (1.0 - line) + f32::from(around[i]) * line);
-        out.extend([c[0], c[1], c[2], c[3] * within].map(|v| v.round() as u8));
-    }
-    (side, out)
 }
 
 /// Flat signs on 16 by 16, as in the menus: on the buttons, for whom a line was for, and for the sorts of messages.
@@ -230,15 +207,8 @@ fn sign_of(to: Audience) -> (Flat, [u8; 3]) {
 /// The pictures that have been drawn.
 #[derive(Default)]
 pub(super) struct Pictures {
-    boxes: std::collections::HashMap<Look, SpriteRef>,
+    boxes: flat::Boxes,
     signs: std::collections::HashMap<(Flat, u32), SpriteRef>,
-}
-
-/// Pieces of a box along one side: from where to where in the picture, and where they are drawn.
-fn along(side: f32, corner: f32, long: f32) -> [([f32; 2], [f32; 2]); 3] {
-    let corner = corner.min((long / 2.0).floor());
-    let to = long - corner;
-    [([0.0, corner], [0.0, corner]), ([side / 2.0 - 1.0, 2.0], [corner, to - corner]), ([side - corner, corner], [to, corner])]
 }
 
 /// A player's colour without its glare.
@@ -265,18 +235,8 @@ struct Pen<'a> {
 }
 
 impl Pen<'_> {
-    fn boxed(&mut self, kept: &mut Pictures, look: Look, [x, y, w, h]: [f32; 4]) {
-        let s = *kept.boxes.entry(look).or_insert_with(|| {
-            let (side, rgba) = box_picture(look);
-            self.cache.atlas.add(self.gpu.0, self.gpu.1, side, side, &rgba, [0.0; 2])
-        });
-        let side = s.size[0];
-        let corner = look.0.max(look.1) as f32 + 1.0;
-        for (cut_y, at_y) in along(side, corner, h) {
-            for (cut_x, at_x) in along(side, corner, w) {
-                self.batch.push_part(&s, [cut_x[0], cut_y[0], cut_x[1], cut_y[1]], [x + at_x[0], y + at_y[0], at_x[1], at_y[1]], [255; 4]);
-            }
-        }
+    fn boxed(&mut self, kept: &mut Pictures, look: Look, at: [f32; 4]) {
+        kept.boxes.draw(self.gpu, &mut self.cache.atlas, self.batch, look, at, flat::ALL);
     }
 
     fn sign(&mut self, kept: &mut Pictures, sign: Flat, colour: [u8; 3], [x, y, w, h]: [f32; 4], side: f32) {
@@ -345,11 +305,39 @@ pub(super) enum Holds {
 }
 
 impl Ui {
+    fn usual_lines(&self) -> usize {
+        let tall = !self.touch && self.screen.1 as f32 * self.text.dense >= TALL;
+        if tall { MORE_LINES } else { LINES }
+    }
+
+    /// From here on down is its usual place, whether it is there or not: nothing else puts itself there.
+    pub(crate) fn news_begin(&self) -> Option<f32> {
+        let screen = [self.screen.0 as f32, self.screen.1 as f32];
+        let usual = || lay(screen, super::super::edges::WIDTH, self.touch, false, self.usual_lines(), self.news.may_write, None);
+        self.has_chat().then(usual).map(|l| l.all[1] - (FREE * l.k).round())
+    }
+
+    /// The statistics lie here. The window makes room and only its sign is there, until somebody wants to have the
+    /// window again. True: they do, and the statistics have to go.
+    pub(crate) fn news_below(&mut self, statistics: Option<[f32; 4]>) -> bool {
+        self.news.over = statistics;
+        let meets = self.has_chat() && statistics.is_some_and(|at| meet(at, self.lay_window().all));
+        self.news.wanted &= meets;
+        self.news.yields = meets && !self.news.wanted && self.news.held.is_none() && self.news.typing.is_none();
+        self.news.wanted
+    }
+
+    /// Where a label of this size is that was to be here: beside the statistics, where there is room.
+    pub(in crate::ui) fn beside_statistics(&self, [x, y]: [f32; 2], [w, h]: [f32; 2]) -> [f32; 2] {
+        match self.news.over {
+            Some(at) if meet(at, [x, y, w, h]) && at[0] >= w => [(at[0] - w).floor(), y],
+            _ => [x, y],
+        }
+    }
+
     fn lay_window(&self) -> Laid {
         let screen = [self.screen.0 as f32, self.screen.1 as f32];
-        let tall = !self.touch && screen[1] * self.text.dense >= TALL;
-        let lines = if tall { MORE_LINES } else { LINES };
-        let lay = |left| lay(screen, left, self.touch, self.news.size == Size::Large, lines, self.news.may_write, self.news.spot);
+        let lay = |left| lay(screen, left, self.touch, self.news.size == Size::Large, self.usual_lines(), self.news.may_write, self.news.spot);
         // (beside a wide page of the panel that reaches down so far)
         let usual = lay(super::super::edges::WIDTH);
         lay(self.beside_pages(usual.all[3]))
@@ -402,6 +390,7 @@ impl Ui {
 
     pub(in crate::ui) fn news_dropped(&mut self) {
         if let Some(Holds::Window(..)) = self.news.held.take() {
+            self.news.wanted = true;
             let spot = self.news.spot;
             crate::settings::update(|s| s.chat_spot = spot);
         }
@@ -460,7 +449,7 @@ impl Ui {
         let all = self.listed(tab, past);
         self.news.stands |= self.news.typing.is_some() || !all.is_empty();
         self.news.laid = None;
-        if self.news.is_folded() || !self.news.stands {
+        if self.news.is_folded() || !self.news.stands || self.news.yields {
             return self.draw_opener(gpu, cache, batch);
         }
         if tab != Tab::Notes {
@@ -501,9 +490,9 @@ impl Ui {
             }
             let open = list == tab;
             if open || over(at) {
-                pen.boxed(&mut kept, (px(6.0) as u32, 0, if open { OPEN } else { BUTTON }, [0; 4]), at);
+                pen.boxed(&mut kept, (px(6.0) as u32, 0, if open { OPEN } else { BUTTON.2 }, [0; 4]), at);
             }
-            let end = pen.say(&mut self.text, &name, letters, if open { CHOSEN_INK } else { INK }, [at[0] + px(18.0), at[1], high]);
+            let end = pen.say(&mut self.text, &name, letters, if open { NAME } else { INK }, [at[0] + px(18.0), at[1], high]);
             if new > 0 {
                 let number = if new > 99 { "99".to_string() } else { new.to_string() };
                 let side = px(23.0);
@@ -523,9 +512,9 @@ impl Ui {
                 continue;
             }
             let look = match over(at) {
-                true => (OVER, EDGE_OF_BUTTON, WHITE),
-                false if press == Press::PutBack => (CHOSEN, AROUND, CHOSEN_INK),
-                false => (BUTTON, EDGE_OF_BUTTON, INK),
+                true => (OVER.2, BUTTON.3, WHITE),
+                false if press == Press::PutBack => (CHOSEN.2, AROUND, NAME),
+                false => (BUTTON.2, BUTTON.3, INK),
             };
             pen.boxed(&mut kept, (px(6.0) as u32, 1, look.0, look.1), at);
             pen.sign(&mut kept, sign, look.2, at, px(20.0));
@@ -692,7 +681,7 @@ impl Ui {
             let place = [x, y, from - x, h];
             let name = self.short_of(&name, size, from - first - px(6.0));
             let (sign, own) = sign_of(to);
-            let colour = if !self.touch && inside(place, self.pointer) { CHOSEN_INK } else { own };
+            let colour = if !self.touch && inside(place, self.pointer) { NAME } else { own };
             pen.sign(kept, sign, colour, [x + px(5.0), y, px(24.0), h], px(20.0));
             pen.say(&mut self.text, &name, size, colour, [first, y, h]);
             self.news.drawn.push((place, Press::Hearers, Some(tr!("chat-to-hint"))));
@@ -759,7 +748,8 @@ impl Ui {
         pen.say(&mut self.text, &count, (px(19.0), true), INK, [at[0] + side, at[1], side]);
         self.news.pictures = kept;
         self.news.area = Some(at);
-        self.news.drawn.push((at, Press::Size(Size::Open), Some(tr!("messages-unfold"))));
+        let size = if self.news.is_folded() { Size::Open } else { self.news.size };
+        self.news.drawn.push((at, Press::Size(size), Some(tr!("messages-unfold"))));
     }
 }
 
@@ -775,10 +765,6 @@ mod tests {
 
     fn holds(a: [f32; 4], b: [f32; 4]) -> bool {
         b[0] >= a[0] && b[1] >= a[1] && b[0] + b[2] <= a[0] + a[2] && b[1] + b[3] <= a[1] + a[3]
-    }
-
-    fn meet(a: [f32; 4], b: [f32; 4]) -> bool {
-        a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
     }
 
     /// Everything is within the window, nothing covers anything else, and it leaves the land its room.
@@ -811,6 +797,31 @@ mod tests {
     }
 
     /// It stands where somebody has put it, in a window of another size, too.
+    /// The statistics lie over it: its sign is there, until somebody presses that, writes, or puts the window there.
+    #[test]
+    fn it_makes_room_for_the_statistics() {
+        let Some(dir) = wusel_formats::install::find() else { return };
+        let rules = wusel_game::rules::Rules::load(&dir, false).unwrap();
+        let mut ui = Ui::new(&dir, 0, rules.names()).unwrap();
+        (ui.news.spot, ui.news.may_write) = (None, true);
+        ui.screen = (1920, 1080);
+        ui.news.size = Size::Open;
+        let [large, small] = [[350.0, 116.0, 1504.0, 890.0], [1290.0, ui.news_begin().unwrap() - 365.0, 620.0, 365.0]];
+        assert!(!ui.news_below(Some(small)) && !ui.news.yields, "there is room for both");
+        assert!(!ui.news_below(Some(large)) && ui.news.yields);
+        ui.size_news(Size::Open);
+        assert!(ui.news_below(Some(large)) && !ui.news.yields);
+        // (they are gone, and come again)
+        assert!(!ui.news_below(None) && !ui.news_below(Some(large)) && ui.news.yields);
+        ui.hear(0, Vec::new(), Some(""), None, true);
+        assert!(ui.news_below(Some(large)) && !ui.news.yields);
+        // a label goes to the left of them where it can
+        assert_eq!(ui.beside_statistics([72.0, 317.0], [316.0, 156.0]), [34.0, 317.0]);
+        assert_eq!(ui.beside_statistics([20.0, 317.0], [316.0, 156.0]), [20.0, 317.0]);
+        ui.news_below(None);
+        assert_eq!(ui.beside_statistics([72.0, 317.0], [316.0, 156.0]), [72.0, 317.0]);
+    }
+
     #[test]
     fn it_is_put_somewhere_and_back() {
         for (screen, touch) in SCREENS {
@@ -860,20 +871,8 @@ mod tests {
     #[test]
     fn it_looks_like_the_statistics() {
         let theme = include_str!("../../../../wusel-menu/src/statistics.theme");
-        let has = |key: &str, c: &[u8]| {
-            let word: String = c.iter().map(|v| format!("{v:02x}")).collect();
-            let line = theme.lines().find_map(|l| l.strip_prefix(key)?.trim().strip_prefix('=')).map(str::trim);
-            assert_eq!(line, Some(word.as_str()), "{key}");
-        };
-        has("panel.fill ", &GROUND);
-        has("panel.line_color", &AROUND);
-        has("panel.ink", &INK);
-        has("panel.note", &QUIET);
-        has("button.fill ", &BUTTON);
-        has("strip.fill ", &DEEP);
-        has("chosen.fill", &CHOSEN);
-        has("chosen.ink", &CHOSEN_INK);
-        has("focus.fill", &OVER[..3]);
+        let deep = DEEP.map(|v| format!("{v:02x}")).concat();
+        assert!(theme.lines().any(|l| l.starts_with("strip.fill ") && l.ends_with(&deep)));
     }
 
     /// No sign is cut off, and at the size they are shown no two look alike.
@@ -900,19 +899,5 @@ mod tests {
             assert!(light(readable(c)) >= 148.0, "{c:?}");
         }
         assert_eq!(readable([255, 210, 60]), [255, 210, 60]);
-    }
-
-    /// A box is whole however small it is.
-    #[test]
-    fn a_box_of_pieces() {
-        for long in [300.0, 26.0, 20.0, 1.0] {
-            let all = along(28.0, 13.0, long);
-            assert_eq!(all[0].1[0], 0.0);
-            assert!(all.windows(2).all(|p| p[0].1[0] + p[0].1[1] == p[1].1[0]) && all.iter().all(|p| p.1[1] >= 0.0));
-            assert_eq!(all[2].1[0] + all[2].1[1], long);
-        }
-        let (side, rgba) = box_picture((12, 2, GROUND, AROUND));
-        let at = |x: u32, y: u32| &rgba[((y * side + x) * 4) as usize..][..4];
-        assert_eq!((at(0, 0)[3], at(side / 2, 0), at(side / 2, side / 2)), (0, &AROUND[..], &GROUND[..]));
     }
 }

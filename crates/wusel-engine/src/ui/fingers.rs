@@ -97,7 +97,9 @@ impl Ui {
         }
         if let Some(b) = self.fingers.iter().find(|b| b.held) {
             let ([x, y, _, h], screen) = (b.at.map(|v| v as f32), self.screen.0 as f32);
-            crate::label::draw(device, queue, &mut cache.atlas, &mut self.text, batch, &white, &b.name, (x, y + h - 12.0), screen, 1.0);
+            let name = b.name.clone();
+            let [wide, _] = self.name_size(&name);
+            self.draw_name((device, queue), cache, batch, &name, [x.min(screen - wide).max(0.0).round(), y + h + 6.0]);
         }
     }
 

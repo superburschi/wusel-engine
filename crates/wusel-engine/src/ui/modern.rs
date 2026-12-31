@@ -579,6 +579,8 @@ impl Ui {
             let place = [left + 105.0, top + f32::from(y) + 6.0, 22.0, 22.0];
             self.extras.push(Extra { look: Look::Switch, on: free, tip: Some(tr!("ui-show-free")), ..Extra::local(place, "", Local::Free) });
         }
+        // (who takes it and how much shall lie in stock has no room on the page)
+        self.fill_beside(g, good, [super::edges::WIDTH + 4.0, top]);
         self.lay(GOODS, false, &spots);
         let shared = self.is_shared(good);
         let title = [left + f32::from(LEFT), top + 189.0, f32::from(WIDE), 16.0];

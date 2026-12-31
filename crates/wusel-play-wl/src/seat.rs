@@ -1456,7 +1456,7 @@ impl Place {
             Do::Statistics => Topic::Statistics,
             Do::QuickSave => return self.out.push(Out::Save),
             Do::SwitchLook if !a.options.look_switch.is_empty() => return self.out.push(Out::SwitchLook),
-            Do::NextLook | Do::PreviousLook | Do::ChooseSize | Do::NextSize | Do::PreviousSize => return self.out.push(Out::Display(action)),
+            Do::ChooseSize | Do::NextSize | Do::PreviousSize => return self.out.push(Out::Display(action)),
             Do::RelationColours => return self.out.push(Out::RelationColours),
             Do::Chains if a.options.chains.is_some() => {
                 let open = self.alike(a.state).and_then(|(id, _)| a.state.as_building(id));

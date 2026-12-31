@@ -73,11 +73,8 @@ impl Ui {
     }
 
     /// Where the land begins beside the panel, and from where on nothing of the panel is at the upper edge any more: the
-    /// small map with its buttons is wider than what stands below it. (Nothing of it is there for fingers.)
+    /// small map with its buttons is wider than what stands below it.
     pub(crate) fn beside_map(&self) -> [f32; 2] {
-        if self.touch || crate::touch::is_phone() {
-            return [0.0; 2];
-        }
         [super::PANEL_WIDTH, (self.map_shape().w as f32).max(super::PANEL_WIDTH)]
     }
 

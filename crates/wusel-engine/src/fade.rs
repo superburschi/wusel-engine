@@ -27,8 +27,7 @@ pub(crate) enum Who {
 /// Which ones they want.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum What {
-    /// The next ones, or those before.
-    Step { back: bool },
+    Next,
     This(Look),
 }
 
@@ -149,7 +148,7 @@ pub(crate) fn switch(r: &mut Running) {
     let Some(all) = pictures::of(r, who) else { return };
     let look = match what {
         What::This(look) => Some(look),
-        What::Step { back } => all.beside(back),
+        What::Next => all.next(),
     };
     let Some(look) = look else {
         // (there is nothing else)
@@ -182,7 +181,7 @@ mod tests {
     #[test]
     fn the_old_picture_goes_away() {
         let frame = 1.0 / 60.0;
-        let mut step = Step::Asked(Asked { who: Who::Table, what: What::Step { back: false } });
+        let mut step = Step::Asked(Asked { who: Who::Table, what: What::Next });
         let mut next = |changing| {
             let (share, keeps, then) = step.after(frame, changing);
             step = if let Step::Kept(who) = then { Step::Changing(who) } else { then };

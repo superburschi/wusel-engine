@@ -27,10 +27,10 @@ use wusel_menu::BESIDE;
 use wusel_menu::world::{Chains, Ended, Outcome, Window};
 use wusel_ui::geom::Rect;
 
-/// The least width that is left beside a panel, in pixels.
 /// Two presses are one after the other within this time and this near to each other (in pixels).
 const TWICE: Duration = Duration::from_millis(450);
 const NEAR: f32 = 12.0;
+/// The least width that is left beside a panel, in pixels.
 const LEAST: u32 = 560;
 
 /// Seconds between two looks at what somebody has open now, and at what has come from elsewhere.
@@ -57,7 +57,7 @@ pub(crate) enum Who {
 pub(crate) struct Place<'a> {
     pub table: Option<&'a mut Play>,
     pub scene: Option<&'a mut Scene>,
-    pub views: &'a [View],
+    pub views: &'a mut [View],
     pub beside: Option<&'a mut Beside>,
     /// Of the window.
     pub size: (u32, u32),
@@ -82,6 +82,10 @@ struct Theirs {
 }
 
 impl Place<'_> {
+    fn scene_of(&mut self, n: usize) -> Option<&mut Scene> {
+        if n == 0 { self.scene.as_deref_mut() } else { self.views.get_mut(n - 1).map(|v| &mut v.scene) }
+    }
+
     fn running(&self) -> Option<&Match> {
         // (beside a scene the table has no match of its own)
         let session = self.table.as_ref().map(|t| &t.session).or(self.scene.as_ref().map(|s| &s.session));
@@ -113,6 +117,22 @@ impl Place<'_> {
     }
 
     /// Nothing: nobody is there any more.
+    /// The view with this number in the window, and its part of it.
+    fn view(&mut self, n: usize) -> Option<(&mut Scene, [u32; 4])> {
+        let Layout { views, .. } = split::layout(self.views.len() + 1, self.beside.as_deref(), self.size.0, self.size.1);
+        let sc = if n == 0 { self.scene.as_deref_mut()? } else { &mut self.views.get_mut(n - 1)?.scene };
+        Some((sc, *views.get(n)?))
+    }
+
+    /// How much of the height of a part of the window belongs to the chat at its lower edge.
+    fn talk(&mut self, who: Who, part: [u32; 4]) -> f32 {
+        let Who::View(n) = who else { return 0.0 };
+        let Some((sc, [_, y, w, h])) = self.view(n) else { return 0.0 };
+        let Some(top) = sc.ui.news_begin() else { return 0.0 };
+        let below = (y + h) as f32 - y as f32 - top * panel_size::scale_of((w, h));
+        (below / part[3].max(1) as f32).clamp(0.0, 1.0)
+    }
+
     fn theirs(&mut self, who: Who) -> Option<Theirs> {
         let at = |t: &Play, seat: usize| t.open_house(seat).map(|(part, house)| Theirs { part, house });
         match who {
@@ -146,8 +166,8 @@ struct Wanted {
 enum About {
     /// The building that is open before them; their player, counted from 1.
     House { player: u8, house: String },
-    /// `None`: it is not known yet, or no more.
-    Standing(Option<Box<Stand>>),
+    /// `None`: it is not known yet, or no more. With the number somebody asked for, by its key.
+    Standing(Option<Box<Stand>>, Option<&'static str>),
 }
 
 /// What takes too long for a frame of the match, made in a thread.
@@ -164,6 +184,8 @@ struct Aside {
     part: [u32; 4],
     /// It tells how the match stands: until that is there for the first time, and when it was counted.
     standing: Option<(Option<Box<Stand>>, Instant)>,
+    /// The number they asked for, until that is shown.
+    figure: Option<&'static str>,
     /// They move it: where in the window it was taken.
     moved: Option<(f32, f32)>,
     /// When and where somebody pressed that line last: twice, and the window goes back to its usual place.
@@ -179,6 +201,8 @@ struct Aside {
     home: Option<Box<Home>>,
     /// Where it is, in pixels of the window.
     at: Option<Rect>,
+    /// How much of the height of its part the chat has, see [`Aside::stay_above`].
+    clear: f32,
     /// Went down on it.
     held: Vec<MouseButton>,
     fingers: Vec<u64>,
@@ -223,9 +247,9 @@ impl Aside {
     /// lays all of them over it.
     fn new(w: Wanted, now: Theirs, all: Option<Nameless>, game: Option<GameId>, first: bool, gpu: Gpu, format: wgpu::TextureFormat) -> Self {
         let part = now.part;
-        let (house, standing) = match w.about {
-            About::House { house, .. } => (house, None),
-            About::Standing(now) => (String::new(), Some((now, Instant::now()))),
+        let (house, standing, figure) = match w.about {
+            About::House { house, .. } => (house, None, None),
+            About::Standing(now, figure) => (String::new(), Some((now, Instant::now())), figure),
         };
         // (as if they asked at the left edge, should the panel have closed meanwhile)
         let panel = now.house.as_ref().map_or(Rect::new(0.0, part[3] as f32 * 0.25, 0.0, 0.0), |h| within(part, h.1));
@@ -238,8 +262,10 @@ impl Aside {
         });
         Self {
             who: w.who,
+            clear: 0.0,
             part,
             standing,
+            figure,
             moved: None,
             pressed: None,
             house,
@@ -286,6 +312,16 @@ impl Aside {
         self.show(other.then_some(house));
     }
 
+    /// So much of the height below is the chat's: the small one with the statistics stands above that.
+    fn stay_above(&mut self, clear: f32) {
+        self.clear = clear;
+        if let Some(home) = self.home.as_mut().filter(|h| self.standing.is_some() && h.menu.world.window.clear != clear) {
+            home.menu.world.window.clear = clear;
+            home.menu.refresh(&mut home.ui);
+            self.stirred = true;
+        }
+    }
+
     /// What was read may be there now. False: nothing comes any more.
     fn look(&mut self, gpu: &Gpu, format: wgpu::TextureFormat) -> bool {
         let ready = match self.coming.as_ref().map(|c| c.0.try_recv()) {
@@ -306,8 +342,11 @@ impl Aside {
                 } else if let Some((stand, _)) = &mut self.standing {
                     let Some(stand) = stand.take() else { return false };
                     (home.menu.world.ended, home.menu.world.result) = (stand.0, Some(stand.1));
-                    home.menu.world.window = window_now(game);
+                    home.menu.world.window = Window { clear: self.clear, ..window_now(game) };
                     home.over_match(Goal::Statistics, game);
+                    if let Some(key) = self.figure.take() {
+                        home.menu.show_figure(&mut home.ui, key);
+                    }
                 }
                 // (they are the match's as long as it goes on)
                 home.input.devices.set_pads(false);
@@ -515,8 +554,9 @@ impl Asides {
     }
 
     /// The same for how the match stands: if it is open already, it goes.
-    pub fn ask_standing(&mut self, who: Who, now: Stand) {
-        self.wanted.push(Wanted { who, about: About::Standing(Some(now.into())) });
+    /// With a number (by its key) it stays, and shows that one.
+    pub fn ask_standing(&mut self, who: Who, now: Stand, figure: Option<&'static str>) {
+        self.wanted.push(Wanted { who, about: About::Standing(Some(now.into()), figure) });
     }
 
     /// Whether one says how the match has ended, or will in a moment.
@@ -547,7 +587,7 @@ impl Asides {
 
     fn open(&mut self, w: Wanted, gpu: &Gpu, format: wgpu::TextureFormat, on: &mut Place) {
         let Some(mut now) = on.theirs(w.who) else { return };
-        if matches!(w.about, About::Standing(_)) {
+        if matches!(w.about, About::Standing(..)) {
             now.part = on.beside_panel(w.who, now.part);
         }
         if let Some(n) = self.all.iter().position(|a| a.who == w.who) {
@@ -561,7 +601,16 @@ impl Asides {
                     return;
                 }
                 // (how it has ended takes the place of how it stood)
-                About::Standing(s) if self.all[n].standing.is_some() => {
+                About::Standing(_, Some(key)) if self.all[n].standing.is_some() => {
+                    let a = &mut self.all[n];
+                    match &mut a.home {
+                        Some(home) => home.menu.show_figure(&mut home.ui, key),
+                        None => a.figure = Some(key),
+                    }
+                    a.stirred = true;
+                    return;
+                }
+                About::Standing(s, _) if self.all[n].standing.is_some() => {
                     let ended = s.as_ref().is_some_and(|s| s.0.is_some());
                     if !ended || self.all.remove(n).tells_the_end() {
                         self.all.retain(|a| a.who != w.who);
@@ -574,11 +623,32 @@ impl Asides {
         let Some(m) = on.running() else { return };
         let all = if let About::House { player, .. } = w.about { Some(nameless(m, player)) } else { None };
         let game = m.games().first().copied();
-        self.all.push(Aside::new(w, now, all, game, self.picture.is_none(), gpu.clone(), format));
+        let clear = on.talk(w.who, now.part);
+        self.all.push(Aside { clear, ..Aside::new(w, now, all, game, self.picture.is_none(), gpu.clone(), format) });
+    }
+
+    /// The statistics and the chat do not cover each other: whichever somebody has wanted last is there.
+    fn beside_chat(&mut self, on: &mut Place) {
+        for n in 0..=on.views.len() {
+            let of = self.all.iter().position(|a| a.standing.is_some() && a.who == Who::View(n));
+            let at = of.and_then(|of| self.all[of].at);
+            // (nobody has to know where the view is as long as there are none)
+            let view = if at.is_some() { on.view(n) } else { on.scene_of(n).map(|sc| (sc, [0, 0, 1, 1])) };
+            let Some((sc, [x, y, w, h])) = view else { continue };
+            let k = panel_size::scale_of((w, h));
+            let over = at.map(|r| [(r.x - x as f32) / k, (r.y - y as f32) / k, r.w / k, r.h / k]);
+            // (what says how it has ended stays until somebody has read it)
+            if sc.ui.news_below(over)
+                && let Some(of) = of.filter(|of| !self.all[*of].tells_the_end())
+            {
+                self.all.remove(of);
+            }
+        }
     }
 
     /// Before a picture of the match, `dt` seconds after the last one.
     pub fn frame(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, dt: f32, on: &mut Place) -> Vec<Wish> {
+        self.beside_chat(on);
         if self.is_idle() {
             return Vec::new();
         }
@@ -591,6 +661,7 @@ impl Asides {
                 let Some(mut now) = on.theirs(a.who) else { return false };
                 if a.standing.is_some() {
                     now.part = on.beside_panel(a.who, now.part);
+                    a.stay_above(on.talk(a.who, now.part));
                 }
                 a.follow(now);
             }
@@ -752,13 +823,18 @@ impl Asides {
 /// the modern interface does not open.
 fn window_now(game: Option<GameId>) -> Window {
     let s = crate::settings::get();
-    Window { spot: s.statistics_spot, small: s.statistics_small, small_spot: s.statistics_small_spot, always: (game == Some(GameId::S4) && crate::options::value("overview") == 0).then_some(s.statistics_large) }
+    Window { spot: s.statistics_spot, small: s.statistics_small, small_spot: s.statistics_small_spot, clear: 0.0, always: (game == Some(GameId::S4) && crate::options::value("overview") == 0).then_some(s.statistics_large) }
 }
 
 /// Somebody wants to see how the match stands; when it has ended for the people here, how it went.
 pub(crate) fn stand(r: &mut Running, who: Who) {
+    stand_at(r, who, None);
+}
+
+/// The same with a number they ask for, by its key.
+fn stand_at(r: &mut Running, who: Who, figure: Option<&'static str>) {
     if let Some(now) = after::now(r) {
-        r.asides.ask_standing(who, now);
+        r.asides.ask_standing(who, now, figure);
         r.window.request_redraw();
     }
 }
@@ -790,8 +866,9 @@ pub(crate) fn first(r: &Running) -> Who {
 
 /// Before each picture of the match, `dt` seconds after the last one.
 pub(crate) fn frame(r: &mut Running, dt: f32) {
-    let asks: Vec<usize> = r.scene.iter_mut().chain(r.views.iter_mut().map(|v| &mut v.scene)).enumerate().filter_map(|(n, s)| s.ui.take_standing().then_some(n)).collect();
-    asks.into_iter().for_each(|n| stand(r, Who::View(n)));
+    let scenes = r.scene.iter_mut().chain(r.views.iter_mut().map(|v| &mut v.scene)).enumerate();
+    let asks: Vec<_> = scenes.filter_map(|(n, s)| s.ui.take_standing().then(|| (n, s.ui.take_asked_good()))).collect();
+    asks.into_iter().for_each(|(n, good)| stand_at(r, Who::View(n), good.map(crate::ui::goods::key)));
     if r.asides.wants_count() {
         let now = after::now(r);
         r.asides.count(now);

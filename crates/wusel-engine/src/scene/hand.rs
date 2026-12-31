@@ -697,7 +697,7 @@ impl Scene {
             }
             Action::Halt => self.stop_vehicles(),
             Action::SwitchLook if crate::options::may_switch_four() => return Pressed::Event(UiEvent::SwitchLook),
-            Action::NextLook | Action::PreviousLook | Action::ChooseSize | Action::NextSize | Action::PreviousSize => return Pressed::Event(UiEvent::Display(action)),
+            Action::ChooseSize | Action::NextSize | Action::PreviousSize => return Pressed::Event(UiEvent::Display(action)),
             Action::RelationColours => match crate::table::turn_colors() {
                 Some(text) => self.ui.push_state(text),
                 None => return Pressed::Nothing,

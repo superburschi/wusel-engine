@@ -70,10 +70,10 @@ pub struct Looks {
 }
 
 impl Looks {
-    /// The next one, or the one before. What still has to be loaded or switched on is passed over.
-    pub fn beside(&self, back: bool) -> Option<Look> {
+    /// The next one, and after the last the first. What still has to be loaded or switched on is passed over.
+    pub fn next(&self) -> Option<Look> {
         let n = self.all.len();
-        let at = |by: usize| self.all[(self.now + if back { n - by } else { by }) % n].0;
+        let at = |by: usize| self.all[(self.now + by) % n].0;
         (1..n).map(at).find(|look| *look != Look::Solid || self.ready)
     }
 
@@ -193,19 +193,16 @@ mod tests {
         assert_eq!([as_guests(S4, &[S4]), as_guests(S3, &[S3, S4])], [None; 2]);
     }
     #[test]
-    fn the_keys_go_round_and_pass_over_what_is_not_ready() {
+    fn the_key_goes_round_and_passes_over_what_is_not_ready() {
         let land = |v| Look::Land(if v == 0 { Shown::Originals } else { Shown::Game(v) });
         let all = [land(0), Look::Solid, land(2), land(1)];
-        let from = |now: usize, back: bool, solid: bool| {
-            Looks { all: all.map(|l| (l, String::new())).into(), now, ready: solid, alone: None }.beside(back)
-        };
-        assert_eq!([0, 1, 2, 3].map(|n| from(n, false, true)), [Some(Look::Solid), Some(land(2)), Some(land(1)), Some(land(0))]);
-        assert_eq!([0, 1, 2, 3].map(|n| from(n, true, true)), [Some(land(1)), Some(land(0)), Some(Look::Solid), Some(land(2))]);
-        assert_eq!([from(0, false, false), from(2, true, false)], [Some(land(2)), Some(land(0))]);
+        let from = |now: usize, solid: bool| Looks { all: all.map(|l| (l, String::new())).into(), now, ready: solid, alone: None }.next();
+        assert_eq!([0, 1, 2, 3].map(|n| from(n, true)), [Some(Look::Solid), Some(land(2)), Some(land(1)), Some(land(0))]);
+        assert_eq!([from(0, false), from(3, false)], [Some(land(2)), Some(land(0))]);
         // nothing else is there, or nothing that is ready
         let one = Looks { all: vec![(land(0), String::new())], ..Looks::default() };
         let two = Looks { all: vec![(land(0), String::new()), (Look::Solid, String::new())], ..Looks::default() };
         let ready = Looks { ready: true, ..two.clone() };
-        assert_eq!([one.beside(false), two.beside(true), ready.beside(true)], [None, None, Some(Look::Solid)]);
+        assert_eq!([one.next(), two.next(), ready.next()], [None, None, Some(Look::Solid)]);
     }
 }

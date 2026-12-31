@@ -118,11 +118,11 @@ impl On {
             On::Table(t) => {
                 let (session, bar, _) = t.bar();
                 let bar = aside::bar_of(session, bar.as_deref());
-                aside::Place { table: Some(t), scene: None, views: &[], beside: None, size, bar }
+                aside::Place { table: Some(t), scene: None, views: &mut [], beside: None, size, bar }
             }
             On::Scene(s) => {
                 let bar = aside::bar_of(&s.scene.session, s.bar.as_ref());
-                aside::Place { table: None, scene: Some(&mut s.scene), views: &s.views, beside: s.beside.as_mut(), size, bar }
+                aside::Place { table: None, scene: Some(&mut s.scene), views: &mut s.views, beside: s.beside.as_mut(), size, bar }
             }
         }
     }
@@ -759,7 +759,7 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     On::Scene(s) => crate::pictures::of_four(&s.scene.session.running().games()),
                 };
                 let all = all.context("the key for it is off")?;
-                let look = all.beside(false).with_context(|| all.alone.clone().unwrap_or_default())?;
+                let look = all.next().with_context(|| all.alone.clone().unwrap_or_default())?;
                 crate::pictures::show(look);
                 let text = tr!("look-now-other", game = all.name(look));
                 match &mut p.on {
@@ -806,7 +806,15 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     (None, Outcome { rewatch: session.is_replay(), ..now(&here, true) })
                 };
                 let who = if let On::Table(_) = p.on { aside::Who::Table(0) } else { aside::Who::View(0) };
-                p.asides.ask_standing(who, stand);
+                let (stand, figure) = match &mut p.on {
+                    On::Table(_) => (stand, None),
+                    // (whoever has asked for a good sees that)
+                    On::Scene(s) => {
+                        let figure = s.scene.ui.take_standing().then(|| s.scene.ui.take_asked_good()).flatten().map(crate::ui::goods::key);
+                        ((stand.0, super::after::with_goods(stand.1, std::iter::once(&s.scene))), figure)
+                    }
+                };
+                p.asides.ask_standing(who, stand, figure);
                 p.go(FRAME, size)?;
                 p.settle(size)?;
                 p.shot(size, file)?;

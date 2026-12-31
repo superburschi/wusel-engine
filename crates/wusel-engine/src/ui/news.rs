@@ -191,6 +191,10 @@ pub struct News {
     /// So many of the others were said in the lobby, where everybody has read them.
     before: usize,
     typing: Option<String>,
+    /// Where the statistics lie. The window makes room for them; somebody wants to have it nevertheless.
+    over: Option<[f32; 4]>,
+    yields: bool,
+    wanted: bool,
     /// Somebody can write here, if only for the game.
     may_write: bool,
     /// Whom the lines are for, if there is a choice, and how all of them are called.
@@ -231,6 +235,9 @@ impl Default for News {
             staged: 0,
             before: 0,
             typing: None,
+            over: None,
+            yields: false,
+            wanted: false,
             may_write: false,
             to: None,
             hearers: Vec::new(),
@@ -389,7 +396,7 @@ impl Ui {
         news.cleared = news.cleared.min(news.chat.len());
         new.into_iter().for_each(|line| news.hear(tick, line));
         if typing.is_some() && news.typing.is_none() {
-            news.back = 0;
+            (news.back, news.wanted) = (0, true);
             if news.tab == Tab::Notes {
                 news.tab = Tab::Chat;
             }
@@ -451,7 +458,7 @@ impl Ui {
 
     /// The box gets this size, now and in the next match.
     fn size_news(&mut self, size: Size) {
-        (self.news.size, self.news.back) = (size, 0);
+        (self.news.size, self.news.back, self.news.wanted) = (size, 0, size != Size::Folded);
         crate::settings::update(|s| s.message_bar = size.number());
     }
 

@@ -1,39 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The choice of graphics over a match, and that of the size of the interface, in all games: a key opens and closes
-//! it, and a click takes one of them. The match goes on below it, and it stays open, so that somebody can compare. Only
-//! what is possible here stands in it ([`crate::pictures`], [`crate::panel_size`]). Two more keys go on to the next one
-//! and to the one before without it.
+//! The choice of graphics over a match, and that of the size of the interface, in all games. One key goes on to the next
+//! graphics, softly ([`crate::fade`]); the choice comes up with it, shows which ones they are, and goes again by itself.
+//! Another key opens and closes the one of the sizes, and two more go on to the next size and to the one before without
+//! it. A click takes one of them, and the match goes on below. Only what is possible here stands in it
+//! ([`crate::pictures`], [`crate::panel_size`]). It looks like all else over a match ([`crate::flat`]).
 
 use crate::camera::Camera;
 use crate::fade::{Asked, What, Who};
+use crate::flat::{self, Boxes};
 use crate::gpu::Gpu;
 use crate::pictures::{self, Look};
-use crate::sprite::{Atlas, Batch, SpritePipeline, SpriteRef};
-use crate::text::{Align, CHOSEN, ROW, TextRenderer};
+use crate::sprite::{Atlas, Batch, SpritePipeline};
+use crate::text::TextRenderer;
 use crate::{Running, home, options, panel_size, signals};
+use std::time::{Duration, Instant};
 use wusel_input::action::Action;
 use winit::event::{ElementState, MouseButton, TouchPhase, WindowEvent};
 use winit::keyboard::{KeyCode, PhysicalKey};
 
 type Rect = [f32; 4];
 
-/// The ground and its edge, what lies below a name, and that under the pointer.
-const GROUND: [u8; 4] = [0, 0, 0, 184];
-const EDGE: [u8; 4] = [255, 255, 255, 71];
-const NAME: [u8; 4] = [255, 255, 255, 31];
-const POINTED: [u8; 4] = [255, 255, 255, 77];
-/// The corners of the chosen one, as Settlers IV has them.
-const GOLD: [u8; 4] = [240, 192, 64, 255];
-const CORNER: f32 = 9.0;
-const THICK: f32 = 3.0;
+/// So long the graphics stand there after the key or the pointer, and so long they take to go.
+const STAYS: Duration = Duration::from_secs(4);
+const GOES: Duration = Duration::from_millis(300);
+/// The letters: of the title and of a name.
+const HEAD: f32 = 19.0;
+const LETTERS: f32 = 18.0;
 /// Around everything, between two names, and around the letters of one.
 const PAD: f32 = 12.0;
 const GAP: f32 = 10.0;
 const INNER: [f32; 2] = [14.0, 7.0];
 /// A line of letters, and the title with what is free below it.
-const LINE: f32 = 18.0;
-const TITLE: f32 = 25.0;
+const LINE: f32 = 20.0;
+const TITLE: f32 = 28.0;
 /// So far from the upper edge it begins at least: the peace and up to two lines for the people there stand above it.
 const TOP: f32 = 66.0;
 /// In Widelands there is nothing above, and its messages begin a little below.
@@ -101,6 +101,8 @@ pub(crate) struct Choice {
     of: u32,
     laid: Laid,
     pointer: (f32, f32),
+    /// It goes by itself then.
+    until: Option<Instant>,
     /// The button or finger that is still down began on it.
     pressed: bool,
     finger: Option<u64>,
@@ -150,7 +152,18 @@ impl Choice {
     }
 
     pub fn close(&mut self) {
-        (self.open, self.pressed, self.finger, self.laid) = (None, false, None, Laid::default());
+        (self.open, self.pressed, self.finger, self.laid, self.until) = (None, false, None, Laid::default(), None);
+    }
+
+    /// Somebody still looks at it.
+    fn stay(&mut self) {
+        self.until = self.until.map(|_| Instant::now() + STAYS);
+    }
+
+    /// How much of it is seen: less and less when its time is over, and in the end nothing.
+    fn share(&self, now: Instant) -> f32 {
+        let over = self.until.map_or(Duration::ZERO, |until| now.saturating_duration_since(until));
+        1.0 - (over.as_secs_f32() / GOES.as_secs_f32()).min(1.0)
     }
 
     /// What a press there does; `None`: it is for the match. An empty one: it is on the ground of the choice.
@@ -163,8 +176,20 @@ impl Choice {
     }
 }
 
-/// The key: it opens, or closes again. The key of the other choice changes over to that one. Where there is only one
-/// thing that is said instead.
+/// The key for the graphics: the next ones come, and the choice shows which. Where there is only one thing that is said
+/// instead.
+pub(crate) fn next(r: &mut Running, who: Who) {
+    if r.choice.open.is_none_or(|o| o.1 != Kind::Looks) {
+        turn(r, who, Kind::Looks);
+    }
+    if r.choice.is_open() {
+        r.choice.until = Some(Instant::now() + STAYS);
+        r.fade.ask(Asked { who, what: What::Next });
+    }
+}
+
+/// The key for the sizes: the choice opens, or closes again. The key of the other choice changes over to that one. Where
+/// there is only one thing that is said instead.
 pub(crate) fn turn(r: &mut Running, who: Who, kind: Kind) {
     if r.choice.open.is_some_and(|o| o.1 == kind) {
         return r.choice.close();
@@ -182,9 +207,8 @@ pub(crate) fn turn(r: &mut Running, who: Who, kind: Kind) {
 
 /// One of the keys beside it.
 pub(crate) fn act(r: &mut Running, who: Who, action: Action) {
-    let back = matches!(action, Action::PreviousLook | Action::PreviousSize);
+    let back = action == Action::PreviousSize;
     match action {
-        Action::NextLook | Action::PreviousLook => r.fade.ask(Asked { who, what: What::Step { back } }),
         Action::ChooseSize => turn(r, who, Kind::Sizes),
         Action::NextSize | Action::PreviousSize => {
             let Some(list) = list(r, who, Kind::Sizes) else { return };
@@ -206,6 +230,9 @@ pub(crate) fn act(r: &mut Running, who: Who, action: Action) {
 pub(crate) fn event(r: &mut Running, event: &WindowEvent) -> bool {
     if let WindowEvent::CursorMoved { position, .. } = event {
         r.choice.pointer = (position.x as f32, position.y as f32);
+        if on(r.choice.laid.all, r.choice.pointer) {
+            r.choice.stay();
+        }
     }
     let Some((who, _)) = r.choice.open else { return false };
     let at = match event {
@@ -232,6 +259,7 @@ pub(crate) fn event(r: &mut Running, event: &WindowEvent) -> bool {
         WindowEvent::Touch(t) => r.choice.finger = Some(t.id),
         _ => r.choice.pressed = true,
     }
+    r.choice.stay();
     if let Some(pick) = pick {
         take(r, who, pick);
     }
@@ -250,6 +278,9 @@ fn take(r: &mut Running, who: Who, pick: Pick) {
 /// Over the match, as long as it is open and nothing else lies there. `top`: what is at the upper edge already.
 pub(crate) fn draw(r: &mut Running, view: &wgpu::TextureView, top: f32) {
     let Some((who, kind)) = r.choice.open else { return };
+    if r.choice.share(Instant::now()) <= 0.0 {
+        return r.choice.close();
+    }
     let size = (r.config.width, r.config.height);
     if r.choice.of != options::version() || r.choice.size != size {
         match list(r, who, kind) {
@@ -277,12 +308,13 @@ fn paint(c: &mut Choice, gpu: &Gpu, format: wgpu::TextureFormat, view: &wgpu::Te
             }
         }
     }
+    let share = c.share(Instant::now());
     let Some(pane) = &mut c.pane else { return };
     let k = signals::scale(size.1 as f32).max(1.0);
-    let title = pane.text.line_width(&c.list.title, ROW);
-    let wide: Vec<f32> = c.list.all.iter().map(|l| pane.text.line_width(&l.1, ROW)).collect();
+    let title = pane.text.wide(&c.list.title, (HEAD * k).round(), true) / k;
+    let wide: Vec<f32> = c.list.all.iter().map(|l| pane.text.wide(&l.1, (LETTERS * k).round(), true) / k).collect();
     c.laid = laid(&wide, title, size.0 as f32, top.max(least * k), k);
-    pane.draw(gpu, view, size, k, &c.laid, &c.list, c.pointer);
+    pane.draw(gpu, view, size, k, &c.laid, &c.list, c.pointer, share);
 }
 
 /// What it is drawn with.
@@ -291,45 +323,38 @@ struct Pane {
     pipe: SpritePipeline,
     batch: Batch,
     text: TextRenderer,
-    white: SpriteRef,
+    boxes: Boxes,
 }
 
 impl Pane {
     fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> anyhow::Result<Self> {
-        let mut atlas = Atlas::new(&gpu.device);
+        let atlas = Atlas::new(&gpu.device);
         let pipe = SpritePipeline::new(&gpu.device, format, &atlas);
-        let mut white = atlas.add(&gpu.device, &gpu.queue, 3, 3, &[255; 36], [0.0, 0.0]);
-        let (u, v) = ((white.uv[0] + white.uv[2]) / 2.0, (white.uv[1] + white.uv[3]) / 2.0);
-        white.uv = [u, v, u, v];
-        Ok(Pane { atlas, pipe, batch: Batch::default(), text: TextRenderer::new()?, white })
+        Ok(Pane { atlas, pipe, batch: Batch::default(), text: TextRenderer::new()?, boxes: Boxes::default() })
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, (w, h): (u32, u32), k: f32, laid: &Laid, list: &List, pointer: (f32, f32)) {
+    fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, (w, h): (u32, u32), k: f32, laid: &Laid, list: &List, pointer: (f32, f32), share: f32) {
         let (dev, q) = (&gpu.device, &gpu.queue);
-        let [x, y, wide, high] = laid.all;
+        let [x, y, wide, _] = laid.all;
         self.batch.clear();
-        self.batch.push_rect(&self.white, laid.all, GROUND);
-        let one = k.round().max(1.0);
-        for r in [[x, y, wide, one], [x, y + high - one, wide, one], [x, y + one, one, high - 2.0 * one], [x + wide - one, y + one, one, high - 2.0 * one]] {
-            self.batch.push_rect(&self.white, r, EDGE);
-        }
-        let title = [x, y + PAD * 0.75 * k, wide, LINE * k];
-        self.text.draw_scaled(dev, q, &mut self.atlas, &mut self.batch, &list.title, ROW, title, Align::Center, true, k);
+        self.boxes.draw((dev, q), &mut self.atlas, &mut self.batch, flat::larger(flat::SIGN, k), laid.all, flat::ALL);
+        let mut say = |words: &str, px: f32, colour: [u8; 3], [x, y, w, h]: Rect, batch: &mut Batch, atlas: &mut Atlas| {
+            let px = (px * k).round();
+            let at = [x + (w - self.text.wide(words, px, true)) / 2.0, y + ((h - px) / 2.0).round()];
+            self.text.write(dev, q, atlas, batch, words, px, true, colour, at);
+        };
+        say(&list.title, HEAD, flat::INK, [x, y + PAD * 0.75 * k, wide, LINE * k], &mut self.batch, &mut self.atlas);
         for (n, (r, (_, name))) in laid.names.iter().zip(&list.all).enumerate() {
-            let chosen = n == list.now;
-            self.batch.push_rect(&self.white, *r, if on(*r, pointer) { POINTED } else { NAME });
-            if chosen {
-                let ([x, y, w, h], c, t) = (*r, CORNER * k, THICK * k);
-                for (cx, cy) in [(x, y), (x + w - c, y), (x, y + h - c), (x + w - c, y + h - c)] {
-                    let across = if cy > y { cy + c - t } else { cy };
-                    let down = if cx > x { cx + c - t } else { cx };
-                    self.batch.push_rect(&self.white, [cx, across, c, t], GOLD);
-                    self.batch.push_rect(&self.white, [down, cy, t, c], GOLD);
-                }
-            }
-            self.text.draw_scaled(dev, q, &mut self.atlas, &mut self.batch, name, if chosen { CHOSEN } else { ROW }, *r, Align::Center, true, k);
+            let (look, ink) = match () {
+                _ if n == list.now => (flat::CHOSEN, flat::NAME),
+                _ if on(*r, pointer) => (flat::OVER, flat::INK),
+                _ => (flat::BUTTON, flat::INK),
+            };
+            self.boxes.draw((dev, q), &mut self.atlas, &mut self.batch, flat::larger(look, k), r.map(f32::round), flat::ALL);
+            say(name, LETTERS, ink, *r, &mut self.batch, &mut self.atlas);
         }
+        self.batch.fade(share);
         let view = Camera { center: [w as f32 / 2.0, h as f32 / 2.0], zoom: 1.0 }.matrix(w, h);
         self.pipe.prepare(dev, q, &self.batch, view);
         let mut enc = dev.create_command_encoder(&Default::default());
@@ -381,6 +406,18 @@ mod tests {
         let mut c = Choice { open: Some((Who::Table, Kind::Looks)), pressed: true, ..Choice::default() };
         crate::home::after::forget(&mut Default::default(), &mut c);
         assert!(!c.is_open() && !c.pressed);
+    }
+
+    /// The graphics go by themselves some time after the key, not at once, and the sizes stay.
+    #[test]
+    fn it_goes_by_itself() {
+        let now = Instant::now();
+        let mut c = Choice { open: Some((Who::Table, Kind::Looks)), until: Some(now + STAYS), ..Choice::default() };
+        let at = |c: &Choice, after: Duration| c.share(now + after);
+        assert_eq!([at(&c, Duration::ZERO), at(&c, STAYS), at(&c, STAYS + GOES)], [1.0, 1.0, 0.0]);
+        assert!((0.4..0.6).contains(&at(&c, STAYS + GOES / 2)));
+        c.close();
+        assert_eq!((c.until, at(&c, STAYS * 100)), (None, 1.0));
     }
 
     #[test]

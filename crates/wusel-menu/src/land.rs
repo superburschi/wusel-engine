@@ -76,7 +76,8 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme) -> Node {
     }
     if let Some(Body::Story { title, text, .. }) = page.part("beside") {
         // (the games have their own panels at the left, and the bar needs the upper edge)
-        let bar = if room.finger > 90.0 { 300.0 } else { 270.0 };
+        let bar = crate::watch::taken(page, room, rim) + 14.0;
+        let bar = bar.max(if room.finger > 90.0 { 300.0 } else { 270.0 });
         layers.extend(panel(page, (title, text), room, (high - bar).max(high * 0.45)).map(|n| n.anchor(1.0, 1.0)));
         taken.1 = panel_width(room) + 20.0;
     } else if let Some(n) = panel(page, (&page.title, &page.note), room, high) {
