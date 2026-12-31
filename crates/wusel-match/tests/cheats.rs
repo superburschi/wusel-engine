@@ -200,3 +200,49 @@ fn something_for_nothing() {
     m.step(&[order(1, Trick::Switch(true)), order(1, Trick::Gift(Cheat::Soldiers))]);
     assert_eq!([1, 2].map(|p| soldiers(&m, p)), [before[0] + 20, before[1]]);
 }
+
+/// With others: only if everybody agrees, and in the same tick on every machine. Who comes later has
+/// agreed on nothing.
+#[test]
+fn everybody_has_to_agree() {
+    let (yes, no) = (Trick::Agree(true), Trick::Agree(false));
+    // (there has to be a computer player who can take a seat)
+    wusel_mind::play::install();
+    let mut m = s2();
+    m.play_alone(false);
+    // nobody has asked
+    m.step(&[order(1, yes.clone()), order(2, yes.clone()), order(1, Trick::Switch(true))]);
+    assert!(!m.cheats().allowed() && !m.cheats().used() && m.asked_for_cheats().is_none());
+    // a no ends it, and so does no answer
+    m.step(&[order(1, Trick::Ask)]);
+    let asked = m.asked_for_cheats().unwrap();
+    assert_eq!((asked.by, asked.people), (1, vec![(1, true), (2, false)]));
+    assert!(!m.may_ask_for_cheats(2) && !m.cheats().allowed());
+    m.step(&[order(2, no)]);
+    assert!(m.asked_for_cheats().is_none() && !m.cheats().allowed());
+    m.step(&[order(2, Trick::Ask)]);
+    let ticks = wusel_match::accord::SECONDS * m.beat().per_second();
+    (0..ticks).for_each(|_| m.step(&[]));
+    assert!(m.asked_for_cheats().is_none() && !m.cheats().allowed());
+    m.step(&[order(1, yes.clone())]);
+    assert!(!m.cheats().allowed(), "too late");
+    // somebody who is asked while it is saved can still answer
+    m.step(&[order(1, Trick::Ask)]);
+    let mut b = Match::from_bytes(&m.to_bytes(), &Rulebook::default()).unwrap();
+    for m in [&mut m, &mut b] {
+        assert!(m.asked_for_cheats().is_some());
+        m.step(&[order(2, yes.clone())]);
+        assert!(m.cheats().is_rule() && m.cheats_by_accord() && !m.cheats().used());
+        m.step(&[order(2, Trick::Switch(true))]);
+        assert!(m.cheats().on(2) && m.cheats().used());
+    }
+    assert_eq!(b.state_hash(), m.state_hash());
+    // a computer player takes the seat, and then somebody else: they have not said anything
+    let seat = |computer| (0, wusel_match::Order::Computer { player: 1, computer });
+    let ai = wusel_match::ai::stand_in(m.tribe(1));
+    m.step(&[seat(ai)]);
+    assert!(m.cheats().on(2), "who has left does not count");
+    m.step(&[seat(None)]);
+    assert!(!m.cheats().allowed() && !m.cheats().on(2) && m.cheats().used());
+    assert!(m.may_ask_for_cheats(1));
+}

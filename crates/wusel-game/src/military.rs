@@ -466,6 +466,8 @@ pub struct MilPlayer {
     pub gave_up: bool,
     /// An advantage or a burden, see [`Game::set_handicap`].
     pub handicap: Handicap,
+    /// He has given up for good: his people stand still (`rest.rs`).
+    pub stands: bool,
 }
 
 /// Cosmetic events for the client (missiles, deaths, warnings); cleared
@@ -1068,6 +1070,9 @@ impl Game {
     /// Priority of `t` as a target of class `c` owned by `owner`, if valid.
     pub fn valid_target(&self, owner: u8, c: Class, t: Id) -> Option<u8> {
         let e = self.entities.get(t)?;
+        if self.stands(owner) {
+            return None;
+        }
         if crate::dark::is_kopter(self, t) {
             // only bowmen can shoot a manakopter
             return (c == Class::Bo && e.alive && self.at_war(owner, e.owner)).then_some(6);

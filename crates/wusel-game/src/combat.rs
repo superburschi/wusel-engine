@@ -355,7 +355,7 @@ impl Game {
         let Some((goal, flags, replan, what)) = goal else {
             // nowhere to go: he steps away from whoever stands next to him,
             // from doors and piles and from a building put onto him
-            if let Some(t) = self.idle_walk(id, pos) {
+            if !self.lets_him_come(owner, pos) && let Some(t) = self.idle_walk(id, pos) {
                 self.sched.register(id, t);
                 return;
             }
@@ -579,6 +579,13 @@ impl Game {
         }
     }
 
+    /// The people of whoever has given up for good do not fight, and they do not run from an enemy
+    /// beside them either: stepping away from him again and again, they would never be hit.
+    fn lets_him_come(&self, owner: u8, pos: Pos) -> bool {
+        let enemy = |c: Pos| self.entities.get(self.occupant(c)).is_some_and(|e| e.alive && self.at_war(owner, e.owner));
+        self.stands(owner) && (0..6u8).any(|d| enemy(pos.step(d)))
+    }
+
     /// The class's "immediate" check.
     fn immediate_check(&self, id: Id, c: Class) -> Option<Id> {
         let e = self.entities.get(id)?;
@@ -681,6 +688,9 @@ impl Game {
     /// Aggro scan: first valid target from ring first+1 to `sight`.
     fn scan(&self, id: Id, c: Class) -> Option<Id> {
         let e = self.entities.get(id)?;
+        if self.stands(e.owner) {
+            return None;
+        }
         let (pos, owner) = (e.pos, e.owner);
         let p = self.reach(id);
         if c == Class::Bo {
