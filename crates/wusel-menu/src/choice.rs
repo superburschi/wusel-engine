@@ -44,7 +44,8 @@ pub fn fonts() -> [(String, Cow<'static, [u8]>); 2] {
 
 /// The town with our name, above the boards: as wide as the window, and at its lower edge as dark as the ground. It is
 /// the picture of our website; `signs/town.webp` is made of that one.
-const TOWN: &str = "choice.town";
+/// (Large, and nobody comes back here soon.)
+const TOWN: &str = "once.choice.town";
 /// So high it is for its width, and so far down the letters of the name begin and end.
 const SHAPE: f32 = 836.0 / 1920.0;
 const NAME: (f32, f32) = (0.52, 0.8);
@@ -146,8 +147,23 @@ pub fn drawn_sign(game: &str, here: bool) -> Option<(u32, u32, Vec<u8>)> {
 const GAP: f32 = 18.0;
 /// The frame of a board, and some air.
 const RIM: (f32, f32) = (34.0, 28.0);
-/// No board is lower: a name, the way to buy it and the way to its files stand below each other there.
-const LEAST: f32 = 236.0;
+/// No board with a name alone is lower.
+const LEAST: f32 = 190.0;
+/// The place for "Buy now".
+const BUY: f32 = 110.0;
+/// A board that has it is not narrower, so that the words fit.
+const NARROW: f32 = 270.0;
+
+/// The same at the sides of a board so wide.
+fn side(each: f32) -> f32 {
+    if each < 340.0 { 22.0 } else { RIM.0 }
+}
+
+/// How high a line of these letters is.
+fn line(r: Role) -> f32 {
+    let t = &theme().texts[r as usize];
+    (t.size * t.line).ceil()
+}
 
 /// The part of the page with things to press.
 fn items<'a>(page: &'a Page, slot: &str) -> &'a [Item] {
@@ -169,8 +185,19 @@ fn here(i: &Item, chosen: bool, high: f32) -> Node {
     held(i, press(i.id, inside)).look("board").chosen(chosen).help(&i.help).pad(RIM.0, RIM.1)
 }
 
+/// How high the way to the files is on a board so wide, and how many lines its words have.
+fn way(i: &Item, each: f32, finger: f32) -> (f32, u16) {
+    let lines = (wide(&i.note, Role::Note, theme()) / (each - 2.0 * side(each) - 24.0).max(1.0)).ceil().clamp(1.0, 3.0);
+    ((lines * line(Role::Note) + 10.0).max(finger), lines as u16)
+}
+
+/// How high such a board is at least.
+fn needs(i: &Item, each: f32, finger: f32) -> f32 {
+    14.0 + line(Role::Title) + 2.0 + BUY + 2.0 + way(i, each, finger).0 + 8.0
+}
+
 /// One that is not: its name in our letters, where it is sold, and the way to its files for whoever has it.
-fn missing(i: &Item, buy: Option<&Item>, high: f32, finger: f32) -> Node {
+fn missing(i: &Item, buy: Option<&Item>, (each, high): (f32, f32), finger: f32) -> Node {
     let name = title(&i.name).lines(1).centered().wide();
     let mut kids = vec![column(vec![name]).align(Align::Stretch, Align::Center).fill()];
     if let Some(b) = buy {
@@ -179,36 +206,56 @@ fn missing(i: &Item, buy: Option<&Item>, high: f32, finger: f32) -> Node {
             words.push(note(&b.note).lines(1).centered().wide());
         }
         let words = column(words).gap(0.0).align(Align::Stretch, Align::Center);
-        kids.push(held(b, press(b.id, words)).look("buy").help(&b.help).least(0.0, 100.0).most(420.0, 0.0).wide().own(Align::Center));
+        kids.push(held(b, press(b.id, words)).look("buy").help(&b.help).height(Len::Units(BUY.max(finger))).most(420.0, 0.0).wide().own(Align::Center));
     }
-    let way = column(vec![note(&i.note).lines(if high < 270.0 { 1 } else { 2 }).centered().wide()]).align(Align::Stretch, Align::Center);
-    kids.push(held(i, press(i.id, way)).look("way").help(&i.help).least(0.0, 44f32.max(finger)).wide());
     // (a place for a finger has air of its own around the words)
-    let below = if finger > 60.0 { 8.0 } else { RIM.1 * 0.8 };
-    let tight = high < 270.0 || finger > 60.0;
-    let rim = Sides { left: RIM.0, top: RIM.1 * 0.8, right: RIM.0, bottom: below };
-    column(kids).gap(if tight { 2.0 } else { 10.0 }).align(Align::Stretch, Align::End).look("board").rim(rim)
+    let (way_high, lines) = way(i, each, finger);
+    let words = column(vec![note(&i.note).lines(lines).centered().wide()]).align(Align::Stretch, Align::Center);
+    kids.push(held(i, press(i.id, words)).look("way").help(&i.help).height(Len::Units(way_high)).wide());
+    let spare = high - needs(i, each, finger);
+    let rim = Sides { left: side(each), top: 14.0 + (spare * 0.3).min(8.0), right: side(each), bottom: 8.0 + (spare * 0.5).min(14.0) };
+    column(kids).gap(2.0 + (spare * 0.1).clamp(0.0, 8.0)).align(Align::Stretch, Align::End).look("board").rim(rim)
+}
+
+/// How the boards stand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stand {
+    columns: usize,
+    each: f32,
+    high: f32,
+    fits: bool,
 }
 
 /// How many boards stand side by side, and how high each is: so that the names on them are as large as they can be. One line
-/// is calmer than several, and a line that is not full looks as if something were missing.
-fn stands(n: usize, (w, h): (f32, f32)) -> (usize, f32) {
+/// is calmer than several, and a line that is not full looks as if something were missing. `least`: how high a board of this width
+/// has to be; `narrow`: how wide each has to be.
+fn stands(n: usize, (w, h): (f32, f32), narrow: f32, least: impl Fn(f32) -> f32) -> Stand {
+    let n = n.max(1);
     let of = |columns: usize| {
         let lines = n.div_ceil(columns) as f32;
         let each = (w + GAP) / columns as f32 - GAP;
-        let high = ((h + GAP) / lines - GAP).min((each * 0.86).max(LEAST)).max(LEAST);
-        let name = (each - 2.0 * RIM.0).min((high - 2.0 * RIM.1) * 2.0);
-        // (what one has to scroll for is worth less)
-        let seen = if lines * (high + GAP) > h + GAP + 1.0 { 0.5 } else { 1.0 };
-        (columns, high, name * seen * if lines == 1.0 { 1.35 } else { 1.0 })
+        let least = least(each);
+        let high = ((h + GAP) / lines - GAP).min(each * 0.86).max(least);
+        let all = lines * (high + GAP) - GAP;
+        let fits = all <= h + 1.0;
+        let name = (each - 2.0 * side(each)).min((high - 2.0 * RIM.1) * 2.0);
+        // (what one has to scroll for is worth less, and words that are cut are worth nothing)
+        let worth = name * if fits { 1.0 } else { 0.5 } * if lines == 1.0 { 1.35 } else { 1.0 } * if each < narrow { 0.1 } else { 1.0 };
+        (Stand { columns, each, high, fits }, worth)
     };
-    let best = (1..=n.max(1)).rev().filter(|c| n.is_multiple_of(*c) || n > 4).map(of).reduce(|a, b| if b.2 > a.2 { b } else { a });
-    best.map_or((1, LEAST), |b| (b.0, b.1))
+    let mut best = of(n);
+    for columns in (1..n).rev().filter(|c| n.is_multiple_of(*c) || n > 4) {
+        let next = of(columns);
+        if next.1 > best.1 {
+            best = next;
+        }
+    }
+    best.0
 }
 
-/// Along the lower edge: what else there is to do, and which version this is.
-fn bar(page: &Page, room: &Room, edge: f32) -> (Node, f32) {
-    let high = 52f32.max(room.finger);
+/// Along the lower edge: what else there is to do, and which version this is; `back`: the way back, if it has no place above.
+fn bar(page: &Page, room: &Room, edge: f32, back: Option<Node>) -> (Node, f32) {
+    let high = theme().target.max(room.finger);
     let (more, news) = (items(page, "more"), items(page, "news"));
     let quiet = |i: &Item| {
         let mut kids: Vec<Node> = i.sign.map(|s| sign(s, 28.0)).into_iter().collect();
@@ -224,64 +271,78 @@ fn bar(page: &Page, room: &Room, edge: f32) -> (Node, f32) {
         held(i, press(i.id, word)).look("way").help(&i.help).least(0.0, high)
     };
     let needs = |i: &Item| wide(&i.name, Role::Label, theme()) + 28.0 + 10.0 + 28.0 + GAP;
-    let line = more.iter().chain(news).map(needs).sum::<f32>();
-    let left = row(more.iter().map(quiet).collect()).gap(GAP);
+    let line = more.iter().chain(news).map(needs).sum::<f32>() + if back.is_some() { high + GAP } else { 0.0 };
+    let left = row(back.into_iter().chain(more.iter().map(quiet)).collect()).gap(GAP);
     let right = row(news.iter().map(told).collect()).gap(GAP);
     let (kids, lines) = match line > room.w - 2.0 * edge && !news.is_empty() && !more.is_empty() {
-        true => (column(vec![left.own(Align::Center), right.own(Align::Center)]).gap(0.0), 2.0),
+        true => (column(vec![left.own(Align::Center), right.own(Align::Center)]).gap(0.0).align(Align::Stretch, Align::Center), 2.0),
         false => (row(vec![left, space().wide(), right]), 1.0),
     };
-    let all = lines * high + 14.0;
+    let all = lines * high + 18.0;
     (kids.wide().height(Len::Units(all)).look("foot").pad(edge, 7.0).bleed(), all)
 }
 
 pub fn arrange(page: &Page, room: &Room) -> Node {
     let low = room.h < 780.0;
     let edge = if low || room.w < 1000.0 { 16.0 } else { 40.0 };
-    let mut layers = Vec::new();
-    let games = items(page, "main");
-    let shops = items(page, "shops");
-    let (foot, foot_high) = bar(page, room, edge);
-    let side = 60f32.max(room.finger);
-
-    // the town is as wide as the window. Where that is a flat one its upper part is cut off, but never the name
-    let n = games.len();
+    let (games, shops) = (items(page, "main"), items(page, "shops"));
+    let (n, finger) = (games.len(), room.finger);
     let (screen, across) = (room.screen, room.w - 2.0 * edge);
-    let below = |top: f32| room.h - foot_high - top - 2.0 * GAP;
-    let top = if has_town(page) {
-        let high = screen.w * SHAPE;
-        let least = (NAME.1 - NAME.0) * high;
-        let one = ((across + GAP) / n.max(1) as f32 - GAP) * 0.8;
-        let wished = one.clamp(LEAST, 430.0);
-        let shown = (NAME.1 * high).min(room.h - foot_high - 2.0 * GAP - wished - screen.y).max(least);
-        let cut = (NAME.1 * high - shown) / high;
-        // (it goes on behind the boards)
-        layers.push(picture(TOWN, 100.0, (1.0 - cut) * high + screen.y).part(0.0, cut, 1.0, 1.0 - cut).wide().bleed().anchor(0.0, 0.0));
-        shown + screen.y
-    } else {
-        let line = &theme().texts[Role::Title as usize];
-        layers.push(title(&page.title).lines(1).centered().wide().pad(side, 16.0).anchor(0.0, 0.0));
-        (line.size * line.line).ceil() + 28.0
+    let lacking = |i: &&Item| i.sign == Some(Sign::Lock);
+    let least = |each: f32| games.iter().filter(lacking).map(|i| needs(i, each, finger)).fold(LEAST, f32::max);
+    let narrow = if games.iter().any(|i| lacking(&i)) { NARROW } else { 0.0 };
+    let square = 60f32.max(finger);
+    let back = || {
+        let word = page.back.as_ref()?;
+        Some(icon_button(BACK, Sign::Left, word).key(Action::Back).hint_over().width(Len::Units(square)).height(Len::Units(square)))
     };
+    let (mut foot, mut foot_high) = bar(page, room, edge, None);
+    // (some pixels are lost where sizes are made even)
+    let below = |top: f32, foot: f32| room.h - foot - top - 2.0 * GAP - 4.0;
 
-    let left = below(top);
-    let (columns, high) = stands(n, (across, left));
+    let mut layers = Vec::new();
+    let mut top = 0.0;
+    let mut stand = None;
+    if has_town(page) {
+        // the town is as wide as the window. Where that is a flat one its upper part is cut off, but never the name
+        let high = screen.w * SHAPE;
+        let smallest = (NAME.1 - NAME.0) * high;
+        let one = ((across + GAP) / n.max(1) as f32 - GAP) * 0.8;
+        let wished = one.min(430.0).max(least((across + GAP) / n.max(1) as f32 - GAP));
+        let shown = (NAME.1 * high).min(below(0.0, foot_high) - wished - screen.y).max(smallest);
+        let s = stands(n, (across, below(shown + screen.y, foot_high)), narrow, least);
+        if s.fits {
+            let cut = (NAME.1 * high - shown) / high;
+            // (it goes on behind the boards)
+            layers.push(picture(TOWN, 100.0, (1.0 - cut) * high + screen.y).part(0.0, cut, 1.0, 1.0 - cut).wide().bleed().anchor(0.0, 0.0));
+            layers.extend(back().map(|b| column(vec![b]).pad(edge * 0.6, edge * 0.6).anchor(0.0, 0.0)));
+            (top, stand) = (shown + screen.y, Some(s));
+        } else {
+            // very large letters, or a very small window: the games come first
+            (foot, foot_high) = bar(page, room, edge, back());
+        }
+    } else {
+        let name = title(&page.title).lines(1).centered().wide();
+        let head = vec![back().unwrap_or_else(|| space().width(Len::Units(square))), name, space().width(Len::Units(square))];
+        layers.push(row(head).gap(8.0).pad(edge * 0.6, 8.0).wide().anchor(0.0, 0.0));
+        top = square.max(line(Role::Title)) + 16.0;
+    }
+    let left = below(top, foot_high);
+    let s = stand.unwrap_or_else(|| stands(n, (across, left), narrow, least));
+
     let chosen = if let Some(Body::Items(l)) = page.part("main") { l.chosen } else { None };
     let game = |(n, i): (usize, &Item)| {
-        let node = if i.sign == Some(Sign::Lock) { missing(i, shops.iter().find(|b| b.badge == i.badge), high, room.finger) } else { here(i, chosen == Some(n), high) };
-        node.wide().height(Len::Units(high))
+        let node = if lacking(&i) { missing(i, shops.iter().find(|b| b.badge == i.badge), (s.each, s.high), finger) } else { here(i, chosen == Some(n), s.high) };
+        node.wide().height(Len::Units(s.high))
     };
     let list = if let Some(Body::Items(l)) = page.part("main") { l.id } else { Id::NONE };
-    let all = grid(100.0, columns, games.iter().enumerate().map(game).collect()).gap(GAP).id(list);
-    let needed = n.div_ceil(columns) as f32 * (high + GAP) - GAP;
-    let all = if needed > left + 1.0 { scroll(page.id.at(1), all) } else { all };
-    let boards = column(vec![all.wide()]).align(Align::Stretch, Align::Center).pad(edge, 0.0).fill();
-    layers.push(column(vec![space().height(Len::Units(top)), boards, foot]).gap(GAP).align(Align::Stretch, Align::Start).fill());
-
-    if let Some(word) = &page.back {
-        let back = icon_button(BACK, Sign::Left, word).key(Action::Back).hint_over().width(Len::Units(side)).height(Len::Units(side));
-        layers.push(column(vec![back]).pad(edge * 0.6, edge * 0.6).anchor(0.0, 0.0));
-    }
+    let all = grid(100.0, s.columns, games.iter().enumerate().map(game).collect()).gap(GAP).id(list).wide();
+    let boards = match s.fits {
+        true => column(vec![all]).align(Align::Stretch, Align::Center),
+        false => column(vec![scroll(page.id.at(1), all).fill()]).align(Align::Stretch, Align::Start),
+    };
+    layers.push(column(vec![space().height(Len::Units(top)), boards.pad(edge, 0.0).fill(), foot]).gap(GAP).align(Align::Stretch, Align::Start).fill());
+    // (what one presses lies over what one looks at)
     stack(layers).fill()
 }
 
@@ -298,7 +359,7 @@ mod tests {
     #[test]
     fn the_town_ends_in_the_ground() {
         let all = files();
-        assert_eq!([&*all[0].0, &*all[1].0, &*all[2].0], ["choice.town", "choice.town.tiny", "choice.dark"]);
+        assert_eq!([&*all[0].0, &*all[1].0, &*all[2].0], ["once.choice.town", "once.choice.town.tiny", "choice.dark"]);
         let (w, h, town) = wusel_ui::files::decode(&all[0].1).unwrap();
         assert!((h as f32 / w as f32 - SHAPE).abs() < 0.001);
         let dark = wusel_ui::files::decode(&all[2].1).unwrap().2;
@@ -314,15 +375,16 @@ mod tests {
         assert_eq!(boards().len(), 6);
     }
 
-    /// Four beside each other in a wide window, below each other on a phone held upright.
+    /// Four beside each other in a wide window, below each other on a phone held upright, and where nothing fits one scrolls.
     #[test]
     fn the_boards_are_as_large_as_they_can_be() {
-        assert_eq!([stands(4, (1840.0, 420.0)).0, stands(4, (1360.0, 480.0)).0, stands(4, (750.0, 1300.0)).0], [4, 4, 1]);
-        assert_eq!(stands(5, (1840.0, 420.0)).0, 5);
-        for (n, space) in [(4, (1840.0, 420.0)), (4, (1360.0, 480.0)), (4, (750.0, 1300.0)), (1, (1840.0, 420.0))] {
-            let (columns, high) = stands(n, space);
-            assert!(high >= LEAST && n.div_ceil(columns) as f32 * (high + GAP) - GAP <= space.1 + 1.0, "{n} {space:?}: {columns} {high}");
+        let of = |n, space| stands(n, space, NARROW, |each| if each < 400.0 { 260.0 } else { 236.0 });
+        for (n, space, columns) in [(4, (1840.0, 420.0), 4), (4, (1360.0, 480.0), 4), (4, (1400.0, 620.0), 2), (4, (750.0, 1300.0), 1), (5, (1840.0, 420.0), 5), (1, (1840.0, 420.0), 1)] {
+            let s = of(n, space);
+            assert!(s.columns == columns && s.fits && s.high >= 236.0, "{n} {space:?}: {s:?}");
         }
+        let s = of(4, (928.0, 350.0));
+        assert!(s.columns == 2 && !s.fits, "{s:?}");
     }
 
     #[test]

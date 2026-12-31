@@ -158,6 +158,7 @@ struct File {
     bytes: Arc<Bytes>,
     size: (f32, f32),
     tiny: Option<Pic>,
+    once: bool,
     at: At,
 }
 
@@ -171,6 +172,8 @@ pub enum Change {
 /// Pictures nobody sees stay while all together are not larger than this: the
 /// way back to the page before is a short one. Those of the application share it.
 const KEPT: usize = 48 << 20;
+/// What is called so is given back as soon as nobody sees it: large, and on one page alone.
+const ONCE: &str = "once.";
 /// On a phone, where everything shares one memory.
 const KEPT_PHONE: usize = 16 << 20;
 
@@ -212,7 +215,7 @@ impl Files {
             let Some((w, h)) = size(&bytes) else { continue };
             let small = Pic::from(&*format!("{name}.tiny"));
             let tiny = tiny.iter().any(|t| t.0 == small).then_some(small);
-            let file = File { bytes: Arc::new(bytes), size: (w as f32, h as f32), tiny, at: At::Rest };
+            let file = File { bytes: Arc::new(bytes), size: (w as f32, h as f32), tiny, once: name.starts_with(ONCE), at: At::Rest };
             self.all.insert(Pic::from(&*name), file);
         }
         tiny
@@ -330,7 +333,19 @@ impl Files {
                 *seen = now;
             }
         }
+        let mut gone = Vec::new();
         let there = |f: &File| if let At::There { seen, bytes, .. } = f.at { Some((seen, bytes)) } else { None };
+        for (pic, f) in self.all.iter_mut().filter(|(_, f)| f.once) {
+            // (what was read ahead waits for its page)
+            if there(f).is_some_and(|(seen, _)| seen > 0.0 && now - seen > 1.0) {
+                f.at = At::Rest;
+                gone.push(*pic);
+            }
+        }
+        for pic in gone {
+            self.change(Change::Remove(pic));
+            new = true;
+        }
         let mut all: usize = self.all.values().filter_map(there).map(|t| t.1).sum();
         while all > most {
             let old = self.all.iter().filter_map(|(p, f)| Some((there(f)?, *p))).filter(|((seen, _), _)| now - seen > 1.0);
@@ -406,6 +421,23 @@ mod tests {
         f.put(Vec::new());
         assert!(f.take().contains(&Change::Remove(pic("f"))));
         assert_eq!((f.see(pic("f"), 62.0), f.bytes(), f.busy()), (None, 0, false));
+    }
+
+    /// Large ones of a single page do not stay when that is gone, and come again with it.
+    #[test]
+    fn what_is_shown_once_goes_with_its_page() {
+        let mut f = Files { screen: (2000, 1000), ..Files::default() };
+        f.put([("once.a", 64), ("b", 64)].map(|(n, w)| (n.to_string(), webp(w, 64, [9, 9, 9, 255]))).into());
+        let (a, b) = (Pic::from("once.a"), Pic::from("b"));
+        [a, b].iter().for_each(|p| _ = f.see(*p, 1.0));
+        wait(&mut f, 1.0);
+        f.seen([a, b].into_iter());
+        f.pass(5.0, KEPT);
+        assert!(!f.take().contains(&Change::Remove(a)));
+        f.seen([b].into_iter());
+        f.pass(10.0, KEPT);
+        assert_eq!(f.take(), [Change::Remove(a)]);
+        assert_eq!((f.see(a, 11.0), f.see(b, 11.0)), (None, Some(1.0)));
     }
 
     /// Of pictures seen last in the same moment the largest goes first, whatever they are called.

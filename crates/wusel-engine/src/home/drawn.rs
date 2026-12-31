@@ -273,7 +273,7 @@ mod tests {
     fn what_is_behind_the_first_pages_is_read_ahead() {
         for number in 0..=5 {
             let behind = |asks| behind_first(Which::Ours(number), &Screen::new(1280.0, 720.0), asks).into_iter().map(|p| p.0).collect::<Vec<_>>();
-            assert!(behind(true).contains(&"choice.town".to_string()), "look {number}");
+            assert!(behind(true).contains(&"once.choice.town".to_string()), "look {number}");
         }
         assert!(!behind_first(Which::Ours(super::super::look::VILLAGE), &Screen::new(1280.0, 720.0), false).is_empty());
     }
