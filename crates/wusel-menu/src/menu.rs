@@ -260,8 +260,8 @@ pub(crate) enum Then {
     Source(String),
     /// Campaign and mission: open all of them (answer 1), or this one.
     OpenAnyway(String, String),
-    /// Show what is still being tried out.
-    Experiments,
+    /// Show what is still being tried out, and choose this value of this option, which is a part of it.
+    Experiments(Option<(&'static str, usize)>),
 }
 
 impl Menu {
@@ -1095,7 +1095,7 @@ impl Menu {
         let name = self.name_of(e.id);
         // (the line stands in lists of several pages, and in those that lie over them)
         if &*name == EXPERIMENTS && e.what == What::Press {
-            return self.ask_experiments(ui, e.page);
+            return self.ask_experiments(ui, e.page, None);
         }
         if &*name == TRIES && e.what == What::Press {
             let on = self.experiments();

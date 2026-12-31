@@ -1501,7 +1501,7 @@ impl Menu {
     /// Whether the rules that are still being tried out stand beside the players. (The board of Settlers IV has no room
     /// for them: there they are with all others.)
     fn tries_beside_players(&self) -> bool {
-        self.experiments() && !(self.is_page_of_four() && !self.is_drawn())
+        self.switched("experimental") == Some(true) && !(self.is_page_of_four() && !self.is_drawn())
     }
 
     fn tried_rules(&self, s: &Setup) -> Vec<Entry> {

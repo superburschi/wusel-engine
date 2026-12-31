@@ -1086,8 +1086,9 @@ mod tests {
         t.dim = [1, 2, 3, 4];
         t.read("look.sign.board = button\nlook.sign.board.picture = plank # of oak\nlook.sign.board.edges = 40 12 41 60\nletters.cut.bevel = 2").unwrap();
         t.read("look.chain.repeat = y\ntext.title.letters = cut\nbutton.over2_paint = true").unwrap();
-        assert_eq!((t.named[0].1.fill, t.named[1].1.fill), (t.look(Plate::Button).fill, CLEAR));
-        assert_eq!(t.named[0].1.edges, Some(Sides { left: 40.0, top: 12.0, right: 41.0, bottom: 60.0 }));
+        let named = |name: &str| t.named.iter().find(|l| l.0 == name).unwrap().1.clone();
+        assert_eq!((named("sign.board").fill, named("chain").fill), (t.look(Plate::Button).fill, CLEAR));
+        assert_eq!(named("sign.board").edges, Some(Sides { left: 40.0, top: 12.0, right: 41.0, bottom: 60.0 }));
         assert_eq!(t.letters_named(&t.texts[0].letters), Some(0));
         let mut back = Theme::default();
         back.read(&t.write()).unwrap();

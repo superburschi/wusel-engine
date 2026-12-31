@@ -79,6 +79,8 @@ fn is_waiting(o: &Opt) -> bool {
 
 /// What the match in Settlers IV looks like: as in the original, or ours.
 const LOOKS: &str = "overview";
+/// Whose the main menu is.
+const MENU: &str = "menu";
 
 impl Menu {
     // ---- one option ----
@@ -131,21 +133,29 @@ impl Menu {
         self.world.host() && !s.campaign && self.world.options.iter().any(of)
     }
 
-    /// Whether to show it: said in a few words, with what that means.
-    pub(crate) fn ask_experiments(&mut self, ui: &mut Ui, page: Id) {
+    /// Whether to show it: said in a few words, with what that means. `wanted`: the option and its value that somebody has
+    /// pressed; the question is about that then, and a yes chooses it.
+    pub(crate) fn ask_experiments(&mut self, ui: &mut Ui, page: Id, wanted: Option<(&'static str, usize)>) {
         if let Some(sheet) = self.sheets.iter().find(|s| s.id == page).map(|s| s.id) {
             self.close(ui, sheet);
         }
         let Some(o) = self.world.options.iter().find(|o| o.key == "experimental") else { return };
-        let (title, text) = (self.option_name(o), self.option_help(o, 0));
-        let q = Question { title, text, ..self.question("", "", &["back", "experimental-on"]) };
-        self.over(ui, None, Place::Center, Over::Ask(q, Then::Experiments));
+        let q = match wanted {
+            None => Question { title: self.option_name(o), text: self.option_help(o, 0), ..self.question("", "", &["back", "experimental-on"]) },
+            Some((what, _)) => self.question(if what == MENU { "tries-menu" } else { "tries-look" }, if what == MENU { "tries-menu-text" } else { "tries-look-text" }, &["back", "tries-choose"]),
+        };
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Experiments(wanted)));
     }
 
     /// Somebody wants to see it. Who asked for that beside a match has it there at once, whatever
     /// their preset says.
-    pub(crate) fn show_experiments(&mut self, ui: &mut Ui) {
+    pub(crate) fn show_experiments(&mut self, ui: &mut Ui, wanted: Option<(&'static str, usize)>) {
         self.set_option(ui, "experimental", 1);
+        match wanted {
+            Some((MENU, way)) => return self.choose_menu(ui, way),
+            Some((key, value)) => return self.set_option(ui, key, value as i32),
+            None => {}
+        }
         if self.plan_now().is_none() {
             return;
         }
@@ -396,7 +406,7 @@ impl Menu {
         let value = self.world.options.iter().find(|o| o.key == key).and_then(|o| self.new_value(o, what));
         if let Some(v) = value {
             if self.world.options.iter().any(|o| o.key == key && self.is_shut(o, v)) {
-                return self.ask_experiments(ui, Id::NONE);
+                return self.ask_experiments(ui, Id::NONE, Some((LOOKS, 0)));
             }
             self.set_option(ui, key, v);
         }
@@ -730,7 +740,7 @@ impl Menu {
             return;
         }
         if self.is_old_menu(way) && !self.experiments() {
-            return self.ask_experiments(ui, Id::NONE);
+            return self.ask_experiments(ui, Id::NONE, Some((MENU, way)));
         }
         // (what somebody has chosen for the other games stays as it is)
         let four = self.is_page_of_four();
