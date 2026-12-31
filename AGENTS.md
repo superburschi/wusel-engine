@@ -38,6 +38,7 @@ Every crate describes itself at the top of its `src/lib.rs`: read that before yo
 | **Computer players** | |
 | `wusel-ai` | What they have in common: searches, ratings, jobs, a budget of time |
 | `wusel-ai-s2`, `-s3`, `-wl` | Those for Settlers II, III and Widelands; Settlers IV has its own in `wusel-game` |
+| `wusel-ai-s4` | "Layers", which builds and looks after the town of the hard computer player of Settlers IV with Romans; the soldiers are led by the one in `wusel-game` |
 | `wusel-mind`, `wusel-mind-ui` | Computer players that people make in the game, and the page to edit them |
 | **Maps** | |
 | `wusel-map`, `wusel-map-ui` | The map editor: document, tools, checks and files; its window (`tests/tour.rs` uses every tool in every game with real clicks). Whether a building may stand somewhere is a question to `houses::Houses`, which `wusel-match/src/houses.rs` answers with a small real match |

@@ -159,6 +159,8 @@ pub fn install() {
     for made in crate::styles::plans() {
         wusel_match::ai::register(made);
     }
+    // (the hard one with Romans)
+    wusel_ai_s4::register();
 }
 
 #[derive(Serialize, Deserialize)]
