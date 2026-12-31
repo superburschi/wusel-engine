@@ -105,7 +105,7 @@ impl Place<'_> {
         let end = match who {
             Who::View(n) => {
                 let sc = if n == 0 { self.scene.as_deref() } else { self.views.get(n - 1).map(|v| &v.scene) };
-                let taken = |sc: &Scene| if sc.ui.touch { 0.0 } else { sc.ui.panel_end() * panel_size::scale_of((w, h)) };
+                let taken = |sc: &Scene| if sc.ui.touch || crate::touch::is_phone() { 0.0 } else { sc.ui.panel_end() * panel_size::scale_of((w, h)) };
                 sc.map_or(0.0, taken)
             }
             Who::Table(seat) => self.table.as_ref().map_or(0.0, |t| t.panel_end(seat) as f32),
