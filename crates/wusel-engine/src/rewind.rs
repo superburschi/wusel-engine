@@ -8,7 +8,7 @@ use wusel_game::beat::Beat;
 use crate::home::playback::Timeline;
 use crate::lab::{About, Lab, Sheet, Wish};
 use crate::moments::Moments;
-use crate::replay::{Control, STEERING, Step, clock, most_faces};
+use crate::replay::{Control, STEERING, Step, clock};
 use crate::session::Session;
 use wusel_input::action::{Action, Context};
 use wusel_match::cheats::Trick;
@@ -39,6 +39,13 @@ pub struct Turn {
     /// Whom they look at, if they may look at others; and whom they want to see now.
     looks: Option<Option<u8>>,
     look: Option<Option<u8>>,
+    /// They see all of the land. While they look back that is how they see it, whatever they saw then.
+    sight: bool,
+    /// They have seen all of the land there without a cheat before: the match as it is played learns that with its
+    /// next tick, and a savegame says it at once.
+    seen: bool,
+    /// The match is to go on from what they look at, as soon as that is there.
+    plays_on: bool,
     /// So many ticks that nobody has played yet are to pass at once.
     pub ahead: u32,
     /// Where the player has fought and lost: somebody may want to go there.
@@ -70,7 +77,7 @@ impl Turn {
         past.is_watched = crate::session::is_watched();
         let (moments, lab) = (Moments::default(), Lab::default());
         let (looks, look) = (None, None);
-        Turn { past, open: false, ways: false, cheats: false, cheated: false, waits: false, compares: false, looks, look, ahead: 0, moments, lab, stop: false, wanted: false, speed: None, strip: false }
+        Turn { past, open: false, ways: false, cheats: false, cheated: false, waits: false, compares: false, looks, look, sight: false, seen: false, plays_on: false, ahead: 0, moments, lab, stop: false, wanted: false, speed: None, strip: false }
     }
 
     /// For a match that goes on from a savegame: if somebody has cheated in it before, the bar is there, but it waits
@@ -167,10 +174,25 @@ impl Hand<'_> {
     /// Something that only whoever cheats can do: it may wait until they have said that they want to.
     fn cheat(&mut self, trick: &str) {
         for order in crate::home::cheating::orders(self.live.game, self.me, trick) {
-            if !crate::home::cheating::holds_back(self.live.game, self.me, &order) {
+            let waits = crate::home::cheating::holds_back(self.live.game, self.me, &order);
+            if !waits && !(self.turn.past.is_back() && crate::home::cheating::asks_to_play_on(self.me, &order)) {
                 self.live.pending.push((self.me, order));
             }
         }
+    }
+
+    /// All of the land at a moment that is over, or the fog again. What the others had then says much about what they
+    /// have now: that is a cheat in the match as it is played, too, and counts from this moment on.
+    fn see_past(&mut self) {
+        let cheats = self.live.game.cheats();
+        if !self.turn.sight && !cheats.used() && !self.turn.seen {
+            if !cheats.allowed() || crate::home::cheating::waits_to_see(self.live.game) {
+                return;
+            }
+            self.turn.seen = true;
+            self.turn.past.hold(self.me, Order::Cheat(Trick::Look));
+        }
+        self.turn.sight ^= true;
     }
 
     fn way(&self, number: usize) -> Option<Way> {
@@ -178,17 +200,28 @@ impl Hand<'_> {
     }
 }
 
+/// This player has just asked to see all, or not any more. (While the match stands still that waits, and they need not.)
+fn asked_for(pending: &[(u8, Order)], player: u8) -> Option<bool> {
+    pending.iter().rev().find_map(|(p, order)| match order {
+        Order::Cheat(Trick::Sight(on)) if *p == player => Some(*on),
+        _ => None,
+    })
+}
+
 impl Session {
     /// Before every frame in a window: what is played is kept, so that somebody can go back in
     /// it, if the player wants it so.
     pub fn keep_past(&mut self) {
-        let Session::Local { game, past, .. } = self else { return };
+        let Session::Local { game, past, me, .. } = self else { return };
         let taught = game.s4().is_some_and(|g| g.script.setup.tutorial);
         let cheated = game.cheats().used();
         let wanted = past.as_ref().is_some_and(|t| t.wanted);
         if (crate::options::on("turn_back") || wanted || cheated) && !taught {
             let turn = past.get_or_insert_with(|| Box::new(Turn::new(game)));
             turn.moments.tend(game);
+            if !turn.past.is_back() {
+                turn.sight = game.cheats().sees_all(*me);
+            }
             turn.open |= cheated && !std::mem::replace(&mut turn.cheated, cheated);
         } else if past.as_ref().is_some_and(|t| !t.past.is_back()) {
             *past = None;
@@ -288,6 +321,49 @@ impl Session {
 
     fn turn(&self) -> Option<&Turn> {
         if let Session::Local { past, .. } = self { past.as_deref() } else { None }
+    }
+
+    /// They want to see all of the land at the moment they look at, and know what that means.
+    pub fn see_past(&mut self) {
+        let mut paused = false;
+        if self.is_back() && !self.sees_all(self.player())
+            && let Some(mut time) = self.timeline(&mut paused)
+        {
+            time.press(Control::Sight);
+        }
+    }
+
+    /// What is on the screen, for a savegame. A moment that is over is no way to get rid of the cheats.
+    pub fn to_save(&self) -> std::borrow::Cow<'_, Match> {
+        let mut shown = std::borrow::Cow::Borrowed(self.running());
+        if self.is_marked() && !shown.cheats().used() {
+            shown.to_mut().mark_cheated();
+        }
+        shown
+    }
+
+    /// The match counts for nothing, whether it knows that already or not.
+    pub fn is_marked(&self) -> bool {
+        self.live().cheats().used() || self.turn().is_some_and(|t| t.seen)
+    }
+
+    /// The match goes on from the moment they look at, with these orders.
+    pub fn play_on_with(&mut self, orders: Vec<(u8, Order)>) {
+        if let Session::Local { pending, .. } = self {
+            pending.extend(orders);
+        }
+    }
+
+    /// The screens of this player show the whole land: by a cheat, and by the bar while they look back.
+    pub fn sees_all(&self, player: u8) -> bool {
+        match self.turn().filter(|t| t.past.is_back() && player == self.player()) {
+            Some(turn) => turn.sight,
+            None => asked_for(self.pending(), player).unwrap_or_else(|| self.running().cheats().sees_all(player)),
+        }
+    }
+
+    fn pending(&self) -> &[(u8, Order)] {
+        if let Session::Local { pending, .. } = self { pending } else { &[] }
     }
 
     /// Somebody looks at what is over already, in a match of their own.
@@ -416,18 +492,42 @@ impl Timeline for Hand<'_> {
         if *self.paused { format!("{whole}.{}", self.beat().ms(tick) / 100 % 10) } else { whole }
     }
 
-    fn length(&self) -> String {
-        let (_, end) = self.turn.past.span();
-        if self.turn.past.is_back() { clock(self.seconds(end)) } else { tr!("past-now") }
+    /// (That it stands still is to be seen at the button for it.)
+    fn state(&self) -> String {
+        if self.turn.past.is_back() { tr!("past-shown") } else { tr!("past-runs") }
     }
 
-    fn state(&self) -> String {
-        match self.turn.past.progress().filter(|p| *p < 100 && self.turn.past.is_back()) {
-            // (it is on its way there)
-            Some(percent) => format!("{percent} %"),
-            _ if *self.paused => tr!("replay-paused"),
-            _ if self.turn.past.is_back() => tr!("past-shown"),
-            _ => tr!("past-runs"),
+    fn state_room(&self) -> String {
+        let (back, now) = (tr!("past-shown"), tr!("past-runs"));
+        if back.chars().count() > now.chars().count() { back } else { now }
+    }
+
+    fn on_its_way(&self) -> Option<u32> {
+        self.turn.past.progress().map(u32::from).filter(|p| *p < 100 && self.turn.past.is_back())
+    }
+
+    fn state_help(&self) -> String {
+        if self.turn.past.is_back() { tr!("past-from-here") } else { String::new() }
+    }
+
+    fn is_now(&self) -> bool {
+        !self.turn.past.is_back()
+    }
+
+    fn help(&self, control: Control) -> Option<String> {
+        match control {
+            Control::Present => Some(tr!("bar-now-help")),
+            Control::PlayOn => Some(tr!("bar-from-here-help")),
+            _ => None,
+        }
+    }
+
+    fn is_idle(&self, control: Control) -> bool {
+        match control {
+            Control::Present | Control::PlayOn => !self.turn.past.is_back(),
+            // (whoever looks at others sees all of it anyway: it would only change what they see of their own)
+            Control::Sight => self.turn.looks.flatten().is_some(),
+            _ => false,
         }
     }
 
@@ -448,13 +548,12 @@ impl Timeline for Hand<'_> {
         // (whoever has not cheated has the speeds that the options allow)
         let pace = |c: &Control| !matches!(c, Slower | Pace | Faster) || self.turn.cheated || self.turn.wanted || crate::options::on("game_speed");
         let ways = (self.turn.past.lines().len() > 1).then_some(Ways);
-        let back = self.turn.past.is_back().then_some(Present);
         // (the whole land is for the cheats: here are the others, and the own settlement again)
         let m = &*self.live.game;
         let all: Vec<u8> = (1..=m.players()).filter(|p| m.plays(*p)).collect();
-        let others = self.turn.cheated && self.turn.looks.is_some() && (2..=usize::from(most_faces())).contains(&all.len());
-        let whose = all.into_iter().filter(|_| others).map(Look);
-        STEERING.into_iter().filter(pace).chain(whose).chain([Statistics]).chain(ways).chain([Cheats]).chain(back).collect()
+        let others = self.turn.cheated && self.turn.looks.is_some();
+        let whose = all.into_iter().filter(|p| others || *p == self.me).map(Look);
+        STEERING.into_iter().filter(pace).chain(whose).chain([Cheats, Statistics, Sight]).chain(ways).chain([PlayOn, Present]).collect()
     }
 
     fn menu(&self) -> Vec<Control> {
@@ -463,7 +562,7 @@ impl Timeline for Hand<'_> {
             return Vec::new();
         }
         let ends = [Win, Lose].into_iter().filter(|_| self.live.game.losing(self.me).is_some());
-        ends.chain([Sight, Lab]).collect()
+        ends.chain([Lab]).collect()
     }
 
     fn plate(&self, control: Control) -> Option<(u8, [u8; 4])> {
@@ -486,8 +585,11 @@ impl Timeline for Hand<'_> {
     fn is_chosen(&self, control: Control) -> bool {
         match control {
             Control::Lab => self.turn.lab.open,
-            Control::Sight => self.live.game.cheats().sees_all(self.me),
-            Control::Look(p) => self.turn.looks.is_some_and(|l| l.unwrap_or(self.me) == p),
+            // (whoever looks at others sees all of it)
+            Control::Sight if self.turn.looks.flatten().is_some() => true,
+            Control::Sight if self.turn.past.is_back() => self.turn.sight,
+            Control::Sight => asked_for(self.live.pending, self.me).unwrap_or_else(|| self.live.game.cheats().sees_all(self.me)),
+            Control::Look(p) => self.turn.looks.flatten().unwrap_or(self.me) == p,
             Control::Way(n) => self.way(n).is_some_and(|w| w.now),
             _ => false,
         }
@@ -497,7 +599,8 @@ impl Timeline for Hand<'_> {
         match control {
             Control::Pause if *self.paused => tr!("replay-play"),
             Control::Pause => tr!("replay-pause"),
-            Control::Present => tr!("past-present"),
+            Control::Present => tr!("bar-now"),
+            Control::PlayOn => tr!("bar-play-on"),
             Control::Ways if self.turn.ways => tr!("show-people-done"),
             Control::Ways => tr!("past-ways", n = self.turn.past.lines().len() as u32),
             Control::Pace => crate::pace::said(self.turn.lab.speed, None),
@@ -507,8 +610,8 @@ impl Timeline for Hand<'_> {
             Control::Sight => tr!("cheats-sight"),
             Control::Lab => tr!("cheats-things"),
             Control::Look(p) => match self.live.game.computer(p) {
-                _ if p == self.me => tr!("cheats-own-view"),
-                Some(c) => crate::computers::name(&c),
+                _ if p == self.me => crate::platform::own_name(),
+                Some(_) => tr!("bar-computer", n = u32::from(p)),
                 None => tr!("player-number", n = u32::from(p)),
             },
             Control::Way(n) => {
@@ -523,6 +626,7 @@ impl Timeline for Hand<'_> {
     fn note(&self, control: Control) -> String {
         match control {
             Control::Ways => self.turn.past.lines().len().to_string(),
+            Control::Look(p) if p != self.me => self.live.game.computer(p).map_or_else(String::new, |c| crate::computers::name(&c)),
             Control::Way(_) if self.is_chosen(control) => tr!("past-way-now"),
             Control::Win if self.live.game.game_of(self.me) == GameId::S4 => "!win".into(),
             _ => String::new(),
@@ -533,7 +637,7 @@ impl Timeline for Hand<'_> {
         if !self.turn.lab.news().is_empty() {
             return self.turn.lab.news().to_owned();
         }
-        if self.turn.past.is_back() && self.turn.open { tr!("past-from-here") } else { String::new() }
+        String::new()
     }
 
     fn press(&mut self, control: Control) {
@@ -551,9 +655,14 @@ impl Timeline for Hand<'_> {
                 self.turn.speed = Some(crate::pace::step(now, next, crate::pace::beyond()));
             }
             Control::Pace => self.turn.speed = Some(1.0),
+            Control::PlayOn => (self.turn.plays_on, *self.paused) = (self.turn.past.is_back(), false),
             Control::Statistics => self.turn.compares = true,
             Control::Look(p) => self.turn.look = Some((p != self.me).then_some(p)),
             Control::Cheats => (self.turn.cheats, self.turn.ways) = (!self.turn.cheats, false),
+            Control::Sight if self.is_idle(control) => {}
+            // (what is over stays as it was: they only see more of it)
+            Control::Sight if self.turn.past.is_back() => self.see_past(),
+            Control::Sight if asked_for(self.live.pending, self.me).is_some() => self.live.pending.retain(|(p, o)| *p != self.me || !matches!(o, Order::Cheat(Trick::Sight(_)))),
             Control::Win | Control::Lose | Control::Sight => {
                 self.turn.cheats = false;
                 self.cheat(match control {
@@ -623,6 +732,10 @@ impl Timeline for Hand<'_> {
     fn tend(&mut self) {
         self.turn.waits &= *self.paused;
         self.turn.past.tend();
+        if self.turn.plays_on {
+            let (past, live) = self.both();
+            self.turn.plays_on = past.is_back() && !past.part(live);
+        }
         self.lab(|lab, about| lab.tend(about));
     }
 
@@ -726,6 +839,47 @@ mod tests {
         assert_eq!(session.aids(), Some(Aids { bar: true, lab: false }));
     }
 
+    /// Whoever lifts the fog at a moment that is over is asked as before any cheat. With yes the match counts for nothing
+    /// from then on, however they go on; with no there is still fog.
+    #[test]
+    fn to_see_all_of_the_past_is_a_cheat() {
+        use crate::home::cheating;
+        let Some(mut game) = small() else {
+            eprintln!("no game data: skipped");
+            return;
+        };
+        game.play_alone(true);
+        let tick_ms = game.beat().length();
+        for way in [Control::Present, Control::PlayOn] {
+            let (mut acc, mut paused) = (0.0, false);
+            let mut session = Session::local(game.clone(), 1);
+            let Session::Local { game, past, .. } = &mut session else { unreachable!() };
+            *past = Some(Box::new(Turn::new(game)));
+            for _ in 0..200 {
+                session.advance_with(tick_ms, &mut acc, |_, _| {});
+            }
+            press(&mut session, &mut paused, Control::By(Step::Ten, false));
+            arrive(&mut session, &mut acc);
+            // nobody has answered yet, or it was a no
+            cheating::pretend(true);
+            press(&mut session, &mut paused, Control::Sight);
+            assert!(!session.sees_all(1) && !session.is_marked() && !session.to_save().cheats().used());
+            // a yes
+            assert_eq!(cheating::agree(), Some(cheating::Later::SeeAll));
+            session.see_past();
+            assert!(session.is_back() && session.sees_all(1));
+            assert!(session.is_marked() && session.to_save().cheats().used() && session.kept().game.cheats().used());
+            cheating::pretend(false);
+            press(&mut session, &mut paused, way);
+            session.timeline(&mut paused).unwrap().tend();
+            assert!(!session.is_back());
+            for _ in 0..3 {
+                session.advance_with(tick_ms, &mut acc, |_, _| {});
+            }
+            assert!(session.running().cheats().used(), "{way:?}");
+        }
+    }
+
     /// Back by a step of the bar, another order there, and the way it went at first again.
     #[test]
     fn back_and_another_way() {
@@ -755,7 +909,7 @@ mod tests {
             session.advance_with(tick_ms, &mut acc, |m, orders| {
                 rec.tick(orders, m);
                 played += 1;
-                if [there, 600].contains(&m.tick()) {
+                if [there - 1, there, 600].contains(&m.tick()) {
                     hashes.insert(m.tick(), m.state_hash());
                 }
             });
@@ -775,6 +929,30 @@ mod tests {
         session.command(1, Order::Cheat(wusel_match::cheats::Trick::Look));
         session.advance(0.0, &mut acc);
         assert!(session.is_back());
+        // neither is it to lift the fog there
+        for all in [true, false] {
+            press(&mut session, &mut paused, Control::Sight);
+            session.advance(0.0, &mut acc);
+            assert!(session.is_back() && session.sees_all(1) == all);
+            assert_eq!(session.running().state_hash(), hashes[&there]);
+        }
+        // whoever looks at somebody else has nothing to switch: the own view stays as it was
+        press(&mut session, &mut paused, Control::Sight);
+        session.tell_looks(true, Some(2));
+        assert!(session.timeline(&mut paused).is_some_and(|t| t.is_idle(Control::Sight) && t.is_chosen(Control::Sight)));
+        press(&mut session, &mut paused, Control::Sight);
+        session.tell_looks(true, None);
+        assert!(session.sees_all(1) && session.timeline(&mut paused).is_some_and(|t| !t.is_idle(Control::Sight)));
+        press(&mut session, &mut paused, Control::Sight);
+        assert!(!session.sees_all(1));
+        assert!(session.is_marked() && session.to_save().cheats().used() && !session.running().cheats().used());
+
+        // where somebody can answer they are asked before an order takes them on from there
+        crate::home::cheating::pretend(true);
+        session.command(1, wander(true));
+        session.advance(0.0, &mut acc);
+        assert!(session.is_back());
+        assert_eq!(crate::home::cheating::pretend(false), 1);
 
         // another order
         session.command(1, wander(there % 200 < 100));
@@ -813,6 +991,17 @@ mod tests {
         press(&mut session, &mut paused, Control::Way(0));
         assert_eq!((session.running().tick(), session.running().state_hash()), (600, hashes[&600]));
         assert!(paused && session.take_jumped());
+
+        // the button does the same as an order: it goes on from there
+        press(&mut session, &mut paused, Control::By(Step::Ten, false));
+        press(&mut session, &mut paused, Control::PlayOn);
+        arrive(&mut session, &mut acc);
+        session.timeline(&mut paused).unwrap().tend();
+        assert!(!session.is_back() && !paused);
+        assert_eq!((session.running().tick(), session.running().state_hash()), (there - 1, hashes[&(there - 1)]));
+        press(&mut session, &mut paused, Control::Way(0));
+        assert!(paused && session.running().tick() == 600);
+        session.take_jumped();
 
         // a second further than anybody has played, while it stands still
         press(&mut session, &mut paused, Control::By(Step::Second, true));

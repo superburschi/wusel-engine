@@ -132,14 +132,8 @@ fn may_open(r: &Running, won: bool) -> bool {
     all && (is_wanted() || original)
 }
 
-/// Somebody at a table has the cheat that shows the whole map. (The scene of Settlers IV follows it
-/// itself.)
 fn sees_by_cheat(r: &Running) -> bool {
-    let sees = |t: &table::Play| {
-        let c = t.session.running().cheats();
-        t.seats.iter().filter_map(|s| s.player).any(|p| c.sees_all(p))
-    };
-    r.table.as_ref().is_some_and(sees)
+    r.table.as_ref().is_some_and(table::Play::sees_by_cheat)
 }
 
 fn open_land(r: &mut Running, on: bool) {

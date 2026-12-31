@@ -50,7 +50,7 @@
 //! | `over <x> <y>`, `box <x> <y> <x2> <y2>`, `turn <right> <up> <times>`, `feet` | in what `play` has shown of Settlers IV: the pointer goes there; a box around units; in 3D the camera turns by so many radians and shows everything so many times as large; it stands up, or rises again |
 //! | `at <x> <y>` | what `play` has shown of Settlers IV: this node is in the middle |
 //! | `signal <player> <look, attack or help> <x> <y>` | somebody shows the allies a place, so many nodes from the middle of the first view |
-//! | `bar <id> [<n>]`, `bar go <seconds>` | when `play` has shown a replay: a button of its bar (the settlement `n`; it waits until there is one), or a jump |
+//! | `bar <id> [<n>]`, `bar go <seconds>` | when `play` has shown a replay: a button of its bar (the settlement `n`; it waits until there is one; `whom`: the list of all of them, `bar-close`: it goes), or a jump; `bar over <id> [<part>]`: the mouse is there, from 0 at its left end to 1 |
 //! | `until plays`, `until watches` | the replay has become a match that goes on, or that a replay again |
 //! | `back` | a match that goes on from a replay: back to that |
 //! | `with <n>` | on a replay: wait until so many others watch, too |
@@ -206,6 +206,13 @@ impl Played {
                     t.read_keys();
                 }
                 println!("the screen of {:?} for player {player}, new: {new}", self.on.game());
+            }
+            if self.asides.has_standing() {
+                let fills = self.asides.fills(self.on.session());
+                match &mut self.on {
+                    On::Scene(s) => s.bar.iter_mut().for_each(|b| b.covered = fills),
+                    On::Table(t) => t.covered = fills,
+                }
             }
             let wishes = self.on.frame(size);
             if let Some(player) = self.on.session_mut().take_look() {
@@ -645,6 +652,11 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     let (Some(mut time), Some(bar)) = (session.timeline(paused), bar) else { bail!("this match has no bar") };
                     if first == "go" {
                         time.go_to(second.parse()?);
+                        break;
+                    }
+                    if first == "over" {
+                        let (name, part) = second.split_once(' ').unwrap_or((second, "0.5"));
+                        ensure!(bar.point_at(name, part.parse()?), "{name} is not on the bar");
                         break;
                     }
                     if bar.press(&mut *time, first, second.parse().ok()) {

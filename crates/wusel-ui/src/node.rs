@@ -148,6 +148,8 @@ pub enum Sign {
     /// From one thing to what comes of it. (Left and right are buttons, and look like them.)
     Leads,
     // of whoever watches
+    /// A step to an earlier moment: `Play` in the mirror.
+    Earlier,
     /// To an earlier moment.
     Before,
     Slower,
@@ -205,7 +207,7 @@ impl Sign {
 }
 
 /// With their names in a skin (`sign.check`).
-pub const SIGNS: [(Sign, &str); 69] = [
+pub const SIGNS: [(Sign, &str); 70] = [
     (Sign::Ready, "ready"),
     (Sign::Unready, "unready"),
     (Sign::Curves, "curves"),
@@ -265,6 +267,7 @@ pub const SIGNS: [(Sign, &str); 69] = [
     (Sign::Move, "move"),
     (Sign::Mirror, "mirror"),
     (Sign::Turn, "turn"),
+    (Sign::Earlier, "earlier"),
     (Sign::Before, "before"),
     (Sign::Slower, "slower"),
     (Sign::Pause, "pause"),

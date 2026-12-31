@@ -390,10 +390,18 @@ impl Viewer {
         }
     }
 
+    fn recorded_name(&self, p: u8) -> Option<String> {
+        self.header.seats.iter().find(|s| s.0 == p).and_then(|s| s.1.clone()).filter(|n| !n.is_empty())
+    }
+
+    /// Nobody's name was recorded for it.
+    pub(crate) fn is_nameless(&self, p: u8) -> bool {
+        self.recorded_name(p).is_none()
+    }
+
     /// The settlement of a player: who had it in the match that was recorded.
     pub(crate) fn settler(&self, p: u8) -> String {
-        let name = self.header.seats.iter().find(|s| s.0 == p).and_then(|s| s.1.clone()).filter(|n| !n.is_empty());
-        name.unwrap_or_else(|| {
+        self.recorded_name(p).unwrap_or_else(|| {
             let text = tr!("net-player", player = u32::from(p));
             let mut letters = text.chars();
             letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect()

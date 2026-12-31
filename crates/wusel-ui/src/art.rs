@@ -493,6 +493,7 @@ fn sign(s: Sign, px: u32) -> Image {
             line(&mut c, &lid(-1.0), 1.5);
             c.fill(&disc(8.0, 8.0, 2.5), ink);
         }
+        Sign::Earlier => c.fill(&Shape::Poly([(12.0, 13.8), (2.4, 8.0), (12.0, 2.2)].iter().map(|p| (p.0 * k, p.1 * k)).collect()), ink),
         Sign::Play => c.fill(&Shape::Poly([(4.0, 2.2), (13.6, 8.0), (4.0, 13.8)].iter().map(|p| (p.0 * k, p.1 * k)).collect()), ink),
         Sign::Menu => [4.0, 8.0, 12.0].iter().for_each(|y| line(&mut c, &[(2.8, *y), (13.2, *y)], 2.0)),
         Sign::Save => {
