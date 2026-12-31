@@ -48,6 +48,8 @@ pub struct Said {
     pub who: String,
     pub named: usize,
     pub to: Audience,
+    /// And whom it was for in the words that stand before it: "to allies".
+    pub whom: Option<String>,
     /// Which player that is, from 1.
     pub by: Option<u8>,
     pub text: String,
@@ -75,6 +77,8 @@ pub struct Heard {
     /// How long the name in it is.
     pub named: usize,
     pub to: Audience,
+    /// The same in words, if it was not for everybody.
+    pub whom: Option<String>,
     /// Which player that is, from 1.
     pub by: Option<u8>,
     pub text: String,
@@ -151,6 +155,9 @@ enum Entry {
 struct Row {
     entry: Entry,
     first: bool,
+    /// Whom it was for, and so far to the right the words begin because of that.
+    lead: String,
+    begins: f32,
     text: String,
 }
 
@@ -195,8 +202,9 @@ pub struct News {
     over: Option<[f32; 4]>,
     yields: bool,
     wanted: bool,
-    /// Somebody can write here, if only for the game.
+    /// Somebody can write here, if only for the game, and is called that.
     may_write: bool,
+    writer: Option<String>,
     /// Whom the lines are for, if there is a choice, and how all of them are called.
     to: Option<(String, Audience)>,
     hearers: Vec<String>,
@@ -239,6 +247,7 @@ impl Default for News {
             yields: false,
             wanted: false,
             may_write: false,
+            writer: None,
             to: None,
             hearers: Vec::new(),
             looked: 0,
@@ -260,8 +269,8 @@ impl Default for News {
 }
 
 impl News {
-    fn hear(&mut self, tick: u32, Heard { who, named, to, by, text, ours }: Heard) {
-        self.chat.push(Said { tick, who, named, to, by, text });
+    fn hear(&mut self, tick: u32, Heard { who, named, to, whom, by, text, ours }: Heard) {
+        self.chat.push(Said { tick, who, named, to, whom, by, text });
         let known = self.chat.len() <= self.staged + self.before;
         if known || ours {
             // (whoever answers has read what was there)
@@ -388,8 +397,8 @@ impl Ui {
 
     /// What people have said (there are `all` lines, `new` are those not known yet) and who writes
     /// now. `chat`: that is possible, and whom it is for if there is a choice. `write`: there is a line to write
-    /// on, if only for the game.
-    pub fn hear(&mut self, all: usize, new: Vec<Heard>, typing: Option<&str>, chat: Option<Hearing>, write: bool) {
+    /// on, if only for the game, and whoever writes is called that.
+    pub fn hear(&mut self, all: usize, new: Vec<Heard>, typing: Option<&str>, chat: Option<Hearing>, write: Option<String>) {
         let tick = self.script.tick;
         let news = &mut self.news;
         news.chat.truncate(news.staged + all);
@@ -408,7 +417,7 @@ impl Ui {
             // (somebody may have chosen another one meanwhile)
             news.key = crate::keys::to_write();
         }
-        news.may_write = write;
+        (news.may_write, news.writer) = (write.is_some(), write);
         news.typing = typing.map(str::to_string);
         (news.to, news.hearers) = chat.map_or((None, Vec::new()), |c| (c.to, c.all));
     }
@@ -416,7 +425,8 @@ impl Ui {
     /// For pictures: a line as if somebody had said it. In brackets behind the name: whom it was for.
     pub fn stage(&mut self, who: &str, by: u8, to: Audience, text: &str) {
         let named = who.find(" (").unwrap_or(who.len());
-        self.news.chat.push(Said { tick: self.script.tick, who: who.into(), named, to, by: Some(by), text: text.into() });
+        let whom = who[named..].strip_prefix(" (").and_then(|w| w.strip_suffix(')')).map(str::to_string);
+        self.news.chat.push(Said { tick: self.script.tick, who: who.into(), named, to, whom, by: Some(by), text: text.into() });
         (self.news.staged, self.news.may_write) = (self.news.chat.len(), true);
     }
 
@@ -566,7 +576,7 @@ mod tests {
     fn talk_of_the_lobby_is_known() {
         let mut news = News { before: 2, ..News::default() };
         let mut hear = |ours: bool, text: &str| {
-            news.hear(0, Heard { who: "Anna".into(), named: 4, to: Audience::All, by: Some(2), text: text.into(), ours });
+            news.hear(0, Heard { who: "Anna".into(), named: 4, to: Audience::All, whom: None, by: Some(2), text: text.into(), ours });
             (news.chat.len(), news.read)
         };
         assert_eq!(hear(false, "hello"), (1, 1));

@@ -3761,15 +3761,16 @@ impl Scene {
         let may_chat = session.is_multiplayer() && session.chat_allowed();
         // (whom a line was for stands behind the name)
         let name_in = |who: &str, name: &str| if who.starts_with(name) { name.len() } else { who.len() };
-        let line = |l: &wusel_net::lockstep::Line| crate::ui::news::Heard { who: session.sender(l), named: name_in(&session.sender(l), &l.from), to: session.audience(l), by: writer(&l.from), text: l.text.clone(), ours: session.is_ours(l) };
+        let line = |l: &wusel_net::lockstep::Line| crate::ui::news::Heard { who: session.sender(l), named: name_in(&session.sender(l), &l.from), to: session.audience(l), whom: session.whom(l), by: writer(&l.from), text: l.text.clone(), ours: session.is_ours(l) };
         let hearing = may_chat.then(|| {
             let all = session.hearers(me);
-            let to = self.net.hearers(session).map(|name| (name, crate::netui::audience(&self.net.to)));
+            let to = self.net.hearers(session).then(|| (session.hearers_in_line(&self.net.to), crate::netui::audience(&self.net.to)));
             crate::ui::news::Hearing { to, all: all.iter().map(|h| session.hearers_name(h)).collect() }
         });
         let known = self.ui.heard();
         let new: Vec<_> = session.chat().iter().skip(known).map(line).collect();
-        self.ui.hear(session.chat().len(), new, self.net.input.as_deref(), hearing, session.chat_allowed());
+        let own = session.chat_allowed().then(|| session.player_names().remove(&me).unwrap_or_else(crate::platform::own_name));
+        self.ui.hear(session.chat().len(), new, self.net.input.as_deref(), hearing, own);
         if let Some(why) = self.net.refused.take() {
             self.ui.push_state(why);
         }
