@@ -318,6 +318,7 @@ fn tend(at: &AtomicUsize, watch: &Watch, tell: &Sender<News>) -> Result<()> {
     files::forget();
     _ = tell.send(News::Looked(broken));
     let done = complete(&ours, at, watch, tell);
+    _ = tell.send(News::Rows(rows()));
     if other {
         // (the pages ask again what there is)
         _ = tell.send(News::Begun(ours.iter().map(|o| tag(o.0).into()).collect(), 1));
@@ -346,7 +347,6 @@ fn complete(ours: &[(GameId, PathBuf)], at: &AtomicUsize, watch: &Watch, tell: &
         carry::fill(copy, plan, watch)?;
     }
     files::forget();
-    _ = tell.send(News::Rows(rows()));
     Ok(())
 }
 

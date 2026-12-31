@@ -61,7 +61,7 @@ impl Home {
         let news: Vec<_> = l.news.iter().flat_map(|n| n.try_iter()).collect();
         for (game, folder, odd) in news {
             // (what is wrong with a damaged copy is told already)
-            if !odd.is_none() && !l.broken.contains(&(game, folder.clone())) {
+            if !odd.is_none() && !self.genuine.broken.contains(&(game, folder.clone())) {
                 self.tell_of(game, folder, odd, false);
             }
         }

@@ -508,7 +508,10 @@ mod tests {
         let some = wanted(&["s2", SETTINGS, SAVES]);
         let watch = Watch::default();
         g.make(&some, &to, &watch).unwrap();
-        assert_eq!(there(&to), ALL);
+        // (a copy that is made here is locked at once, one from a ZIP file when it is seen first)
+        let mut all: Vec<&str> = ALL.into_iter().chain(["games/The Settlers II/wusel-copy.list"]).collect();
+        all.sort();
+        assert_eq!(there(&to), all);
         assert_eq!(watch.done.into_inner(), rows.iter().filter(|r| wants(&some, r.0)).map(|r| r.1).sum::<u64>());
         assert_eq!(paths::text_of(&to.join("portable/settings.cfg")), format!("language = 1\nfolder_s2 = ./games/The Settlers II\nfolder_s3 = {DISK}/other\n"));
         // again, now with everything: a game that was fetched stands among the games
