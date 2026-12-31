@@ -173,7 +173,8 @@ impl Menu {
             _ if odd.changed.is_empty() => ("odd-less", "odd-go-on"),
             _ => ("odd", "odd-go-on"),
         };
-        let q = titled(title, lines.join("\n\n"), if odd.may_go_on { &["files-other", go_on] } else { &["files-other"] });
+        let answers = ["files-other", go_on];
+        let q = titled(title, lines.join("\n\n"), &answers[..if odd.may_go_on { 2 } else { 1 }]);
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Odd));
     }
 
