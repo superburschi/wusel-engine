@@ -12,6 +12,13 @@ use crate::vehicle::{BOARD_DIST, Order, WHEELER_LOAD, is_wheeler, vt};
 
 /// Give up a boarding walk after this many ticks.
 pub(crate) const BOARD_TIMEOUT: u32 = 3000;
+/// A ferry has its passengers wait on land that is at most this far away; whoever still waits
+/// when it is further away than that is free again.
+const SHORE_DIST: i32 = 12;
+
+fn drives_to(order: &Order, ferry: Id, uid: u32) -> bool {
+    matches!(order, Order::Board { ferry: f, uid: u, .. } if (*f, *u) == (ferry, uid))
+}
 
 impl Game {
     /// Seats in use on a ferry: settlers 1, wheeled vehicles 5.
@@ -36,6 +43,14 @@ impl Game {
             .sum()
     }
 
+    /// Seats on a ferry that nobody has, and nobody is on the way to.
+    fn ferry_seats(&self, ferry: Id, uid: u32) -> i32 {
+        let walking = self.veh.couriers.values().filter(|c| matches!(c, Courier::Board { ferry: f, ferry_uid, .. } if (*f, *ferry_uid) == (ferry, uid)));
+        let driving = self.entities.iter().filter(|e| e.alive && matches!(&e.kind, Kind::Vehicle(v) if drives_to(&v.order, ferry, uid)));
+        let coming = walking.count() + driving.count() * usize::from(WHEELER_LOAD);
+        self.numbers().ferry_load - i32::from(self.ferry_load(ferry)) - coming as i32
+    }
+
     fn is_ferry(&self, id: Id) -> bool {
         self.entities.get(id).is_some_and(|e| e.alive)
             && self
@@ -48,7 +63,7 @@ impl Game {
     fn shore_cell(&self, ferry: Id, wheeler: bool) -> Option<Pos> {
         let fp = self.entities.get(ferry)?.pos;
         Spiral::get()
-            .up_to(12)
+            .up_to(SHORE_DIST as usize)
             .iter()
             .map(|e| fp.offset(e.dx as i32, e.dy as i32))
             .find(|&c| {
@@ -86,14 +101,19 @@ impl Game {
 
     /// `Command::BoardFerry`: the settlers walk to the shore next to the
     /// ferry and step aboard when within `BOARD_DIST`; wheeled vehicles
-    /// drive there.
+    /// drive there. Only as many go as there are seats, the nearest first; the others stay as
+    /// they are.
     pub(crate) fn board_ferry(&mut self, player: u8, ferry: Id, ids: &[Id]) {
         if !self.is_ferry(ferry) || !self.takes_aboard(ferry, player) {
             return;
         }
-        let fuid = self.entities.get(ferry).unwrap().uid;
+        let (fuid, fpos) = self.entities.get(ferry).map(|f| (f.uid, f.pos)).unwrap();
         let tick = self.tick;
-        for &id in ids {
+        let mut seats = self.ferry_seats(ferry, fuid);
+        let mut near: Vec<(i32, Id)> = ids.iter().filter_map(|&id| Some((self.entities.get(id)?.pos.dist(fpos), id))).collect();
+        near.sort_unstable();
+        near.dedup();
+        for (_, id) in near {
             let Some(e) = self.entities.get(id) else {
                 continue;
             };
@@ -102,6 +122,9 @@ impl Game {
             }
             if let Some(v) = self.entities.vehicle(id) {
                 if !is_wheeler(v.vtype) || !v.ready() || v.aboard != 0 {
+                    continue;
+                }
+                if drives_to(&v.order, ferry, fuid) || seats < i32::from(WHEELER_LOAD) {
                     continue;
                 }
                 let Some(at) = self.shore_cell(ferry, true) else {
@@ -116,9 +139,10 @@ impl Game {
                 };
                 v.path.clear();
                 self.heed(id);
+                seats -= i32::from(WHEELER_LOAD);
                 continue;
             }
-            if !self.may_board(id) {
+            if seats < 1 || !self.may_board(id) {
                 continue;
             }
             let Some(at) = self.shore_cell(ferry, false) else {
@@ -137,12 +161,14 @@ impl Game {
                 },
             );
             self.start_activity(id, Activity::Courier);
+            seats -= 1;
         }
     }
 
-    /// Every 4 ticks: boarders close enough to their ferry step aboard.
+    /// Every 4 ticks: boarders close enough to their ferry step aboard; those whose ferry has
+    /// left the shore are free again.
     pub(crate) fn boarding_check(&mut self) {
-        let boarders: Vec<(Id, u32, Id, u32, u32)> = self
+        let boarders: Vec<(Id, u32, Id, u32, Pos, u32)> = self
             .veh
             .couriers
             .iter()
@@ -151,13 +177,13 @@ impl Game {
                     uid,
                     ferry,
                     ferry_uid,
+                    at,
                     until,
-                    ..
-                } => Some((id, uid, ferry, ferry_uid, until)),
+                } => Some((id, uid, ferry, ferry_uid, at, until)),
                 _ => None,
             })
             .collect();
-        for (id, uid, ferry, fuid, until) in boarders {
+        for (id, uid, ferry, fuid, at, until) in boarders {
             if !self
                 .entities
                 .get(id)
@@ -177,6 +203,9 @@ impl Game {
                 self.entities.get(ferry).unwrap().pos,
             );
             if sp.dist(fp) > BOARD_DIST {
+                if !cart && at.dist(fp) > SHORE_DIST {
+                    self.courier_released(id);
+                }
                 continue;
             }
             if !cart && self.ferry_load(ferry) + 1 > self.numbers().ferry_load as u8 {
