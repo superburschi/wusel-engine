@@ -11,7 +11,8 @@
 //! not in the list, and nobody touches it.
 
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::path::{Path, PathBuf};
@@ -23,7 +24,7 @@ pub const UNFINISHED: &str = "unfinished";
 const NOTE: &str = "wusel-copy.txt";
 /// In a copy: its files, each with its sum.
 const LIST: &str = "wusel-copy.list";
-const LIST_BEGINS: &str = "wusel-copy 1";
+const LIST_BEGINS: &str = "wusel-copy 2";
 /// Between two looks at whether somebody has stopped it.
 const BLOCK: usize = 1 << 20;
 /// Folders in folders; more of them are a link to itself.
@@ -177,15 +178,19 @@ impl Plan {
     /// name the newer one keeps it; the other one stays only with `both`, with a number behind its
     /// name. Nothing else that is there is touched.
     pub fn bring(&self, to: &Path, both: bool, watch: &Watch) -> Result<()> {
-        self.bring_and(to, both, watch, &mut |_, _| {})
+        self.bring_and(to, both, watch, &|_| false, &mut |_, _| {})
     }
 
-    /// `came`: hears of each file that has come, and its sum.
-    fn bring_and(&self, to: &Path, both: bool, watch: &Watch, came: &mut dyn FnMut(&Path, String)) -> Result<()> {
+    /// `stays`: what lies there at this path is not touched. `came`: hears of each file that has come, and its sum.
+    fn bring_and(&self, to: &Path, both: bool, watch: &Watch, stays: &dyn Fn(&Path) -> bool, came: &mut dyn FnMut(&Path, String)) -> Result<()> {
         std::fs::create_dir_all(to)?;
         self.empty.iter().try_for_each(|e| std::fs::create_dir_all(to.join(e)))?;
         for p in &self.parts {
             watch.go_on()?;
+            if stays(&p.path) {
+                watch.done.fetch_add(p.bytes, Ordering::Relaxed);
+                continue;
+            }
             let place = to.join(&p.path);
             let there = std::fs::metadata(&place).ok().filter(|_| !p.is(&place));
             let place = match there {
@@ -291,12 +296,77 @@ struct Listed {
     when: u64,
 }
 
-/// The files of a copy, by their paths in it, with `/`.
+/// The files of a copy, by their paths in it.
 #[derive(Default)]
-struct List(BTreeMap<String, Listed>);
+struct List {
+    files: BTreeMap<PathBuf, Listed>,
+    /// Lines that say nothing to us. They cost only their own files, and stay as they are.
+    strange: Vec<String>,
+}
 
-fn slashes(path: &Path) -> String {
+/// For people, with `/`.
+pub fn slashes(path: &Path) -> String {
     path.iter().map(|n| n.to_string_lossy()).collect::<Vec<_>>().join("/")
+}
+
+/// One name of a path on one line of the list: whatever would be something else there, and what is no text at all, stands as
+/// `%` and its number.
+fn line_of(name: &[u8]) -> String {
+    let mut line = String::new();
+    for part in name.utf8_chunks() {
+        for c in part.valid().chars() {
+            if c.is_control() || matches!(c, '%' | '\\' | ':') {
+                c.encode_utf8(&mut [0; 4]).bytes().for_each(|b| line += &format!("%{b:02x}"));
+            } else {
+                line.push(c);
+            }
+        }
+        part.invalid().iter().for_each(|b| line += &format!("%{b:02x}"));
+    }
+    line
+}
+
+/// What [`line_of`] has written. `None`: it never writes such a thing.
+fn name_of(line: &str) -> Option<Vec<u8>> {
+    let mut parts = line.split('%');
+    let mut name = parts.next()?.as_bytes().to_vec();
+    for part in parts {
+        name.push(u8::from_str_radix(part.get(..2).filter(|n| n.bytes().all(|b| b.is_ascii_hexdigit()))?, 16).ok()?);
+        name.extend(&part.as_bytes()[2..]);
+    }
+    // (nothing outside of the copy, whoever has written this)
+    (!matches!(&name[..], b"" | b"." | b"..") && !name.contains(&b'/') && !name.contains(&0)).then_some(name)
+}
+
+#[cfg(unix)]
+fn bytes_of(name: &OsStr) -> Option<&[u8]> {
+    Some(std::os::unix::ffi::OsStrExt::as_bytes(name))
+}
+
+#[cfg(unix)]
+fn os_name(name: Vec<u8>) -> Option<OsString> {
+    Some(std::os::unix::ffi::OsStringExt::from_vec(name))
+}
+
+/// (Half a letter of UTF-16 in a name: such a file is copied, but nobody can list it.)
+#[cfg(not(unix))]
+fn bytes_of(name: &OsStr) -> Option<&[u8]> {
+    name.to_str().map(str::as_bytes)
+}
+
+/// (From a stick that was filled on another system: no file here has such a name.)
+#[cfg(not(unix))]
+fn os_name(name: Vec<u8>) -> Option<OsString> {
+    String::from_utf8(name).ok().filter(|n| !n.contains(['\\', ':'])).map(OsString::from)
+}
+
+fn path_to_line(path: &Path) -> Option<String> {
+    let names: Option<Vec<String>> = path.iter().map(|n| bytes_of(n).map(line_of)).collect();
+    names.map(|n| n.join("/"))
+}
+
+fn path_of_line(line: &str) -> Option<PathBuf> {
+    line.split('/').map(|n| name_of(n).and_then(os_name)).collect()
 }
 
 fn seconds(about: &std::fs::Metadata) -> u64 {
@@ -309,32 +379,41 @@ impl List {
         let text = String::from_utf8(std::fs::read(copy.join(LIST)).ok()?).ok()?;
         let mut lines = text.lines();
         lines.next().filter(|l| *l == LIST_BEGINS)?;
-        let one = |line: &str| {
+        let one = |line: &str| -> Option<(PathBuf, Listed)> {
             let mut parts = line.splitn(4, ' ');
             let (sum, bytes, when) = (parts.next()?.to_owned(), parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
-            // (nothing outside of the copy, whoever has written this)
-            let path = parts.next().filter(|p| !p.contains(['\\', ':']) && p.split('/').all(|n| !matches!(n, "" | "." | "..")))?;
-            Some((path.to_owned(), Listed { sum, bytes, when }))
+            Some((path_of_line(parts.next()?)?, Listed { sum, bytes, when }))
         };
-        lines.map(one).collect::<Option<_>>().map(List)
+        let mut list = List::default();
+        for line in lines {
+            match one(line) {
+                Some((path, l)) => _ = list.files.insert(path, l),
+                None => list.strange.push(line.to_owned()),
+            }
+        }
+        // (a list of nothing but such lines is none)
+        (!list.files.is_empty() || list.strange.is_empty()).then_some(list)
     }
 
     fn write(&self, copy: &Path) -> Result<()> {
-        let lines = self.0.iter().map(|(path, l)| format!("{} {} {} {path}\n", l.sum, l.bytes, l.when));
-        crate::replace(&copy.join(LIST), format!("{LIST_BEGINS}\n{}", lines.collect::<String>()).as_bytes())
+        let ours = self.files.iter().filter_map(|(path, l)| Some(format!("{} {} {} {}\n", l.sum, l.bytes, l.when, path_to_line(path)?)));
+        let lines: String = ours.chain(self.strange.iter().map(|l| format!("{l}\n"))).collect();
+        crate::replace(&copy.join(LIST), format!("{LIST_BEGINS}\n{lines}").as_bytes())
     }
 
     fn note(&mut self, copy: &Path, path: &Path, sum: String) {
         let Ok(about) = std::fs::metadata(copy.join(path)) else { return };
-        self.0.insert(slashes(path), Listed { sum, bytes: about.len(), when: seconds(&about) });
+        if path_to_line(path).is_some() {
+            self.files.insert(path.into(), Listed { sum, bytes: about.len(), when: seconds(&about) });
+        }
     }
 
     fn bytes(&self) -> u64 {
-        self.0.values().map(|l| l.bytes).sum()
+        self.files.values().map(|l| l.bytes).sum()
     }
 
     fn lock(&self, copy: &Path) {
-        self.0.keys().for_each(|p| lock(&copy.join(p)));
+        self.files.keys().for_each(|p| lock(&copy.join(p)));
     }
 }
 
@@ -405,17 +484,25 @@ pub fn seal(copy: &Path, names: &[PathBuf], watch: &Watch) -> Result<()> {
     Ok(())
 }
 
-/// The files of a copy and their sums, by their paths in it (with `/`). Nothing without a list.
-pub fn sums(copy: &Path) -> BTreeMap<String, String> {
-    List::read(copy).map(|l| l.0.into_iter().map(|(path, l)| (path, l.sum)).collect()).unwrap_or_default()
+/// These files of a copy are the player's from now on: nobody looks at them any more, or puts others in their place.
+pub fn let_go(copy: &Path, files: &[PathBuf]) -> Result<()> {
+    let mut list = List::read(copy).ok_or(ErrorKind::NotFound)?;
+    list.files.retain(|path, _| !files.contains(path));
+    list.write(copy)?;
+    note_size(copy, list.bytes())
+}
+
+/// The files of a copy and their sums, by their paths in it. Nothing without a list.
+pub fn sums(copy: &Path) -> BTreeMap<PathBuf, String> {
+    List::read(copy).map(|l| l.files.into_iter().map(|(path, l)| (path, l.sum)).collect()).unwrap_or_default()
 }
 
 /// Files that are not as they were when they came, or are not there any more. Only what somebody may have touched is read: by
 /// its size and time, or because it is not locked. [`ErrorKind::NotFound`]: it has no list.
-pub fn look(copy: &Path, watch: &Watch) -> Result<Vec<String>> {
+pub fn look(copy: &Path, watch: &Watch) -> Result<Vec<PathBuf>> {
     let mut list = List::read(copy).ok_or(ErrorKind::NotFound)?;
     let (mut wrong, mut new, locks) = (Vec::new(), false, can_lock(copy));
-    for (path, l) in &mut list.0 {
+    for (path, l) in &mut list.files {
         watch.go_on()?;
         let file = copy.join(path);
         let Some(about) = std::fs::metadata(&file).ok().filter(|m| m.is_file() && m.len() == l.bytes) else {
@@ -440,21 +527,21 @@ pub fn look(copy: &Path, watch: &Watch) -> Result<Vec<String>> {
 }
 
 /// Puts files into a copy in place of those that are not right: the path in it, and where another one lies, which is only
-/// taken if `good` says so of its path and sum. The answer: which of them came.
-pub fn mend(copy: &Path, all: &[(String, PathBuf)], good: impl Fn(&str, &str) -> bool, watch: &Watch) -> Result<Vec<String>> {
+/// taken if `good` says so of the two and its sum. The answer: which of them came.
+pub fn mend(copy: &Path, all: &[(PathBuf, PathBuf)], good: impl Fn(&Path, &Path, &str) -> bool, watch: &Watch) -> Result<Vec<PathBuf>> {
     let mut list = List::read(copy).ok_or(ErrorKind::NotFound)?;
-    let mut came: Vec<String> = Vec::new();
+    let mut came: Vec<PathBuf> = Vec::new();
     let mut work = || {
         for (path, from) in all {
             watch.go_on()?;
-            if came.contains(path) || !from.is_file() || !good(path, &sum_of(from, watch)?) {
+            if came.contains(path) || !from.is_file() || !good(path, from, &sum_of(from, watch)?) {
                 continue;
             }
             let to = copy.join(path);
             unlock(&to);
             let when = std::fs::metadata(from).and_then(|m| m.modified()).ok();
             let sum = bring_one(from, when, &to, watch)?;
-            list.note(copy, Path::new(path), sum);
+            list.note(copy, path, sum);
             lock(&to);
             came.push(path.clone());
         }
@@ -493,9 +580,14 @@ pub fn origin(copy: &Path) -> Option<Origin> {
 pub fn fill(copy: &Path, plan: &Plan, watch: &Watch) -> Result<()> {
     origin(copy).ok_or(ErrorKind::NotFound)?;
     let mut list = List::read(copy);
-    plan.parts.iter().for_each(|p| unlock(&copy.join(&p.path)));
+    // (what is there and not in the list is the player's)
+    let theirs: BTreeSet<&Path> = match &list {
+        Some(l) => plan.parts.iter().map(|p| p.path.as_path()).filter(|p| !l.files.contains_key(*p) && copy.join(p).exists()).collect(),
+        None => BTreeSet::new(),
+    };
+    plan.parts.iter().filter(|p| !theirs.contains(p.path.as_path())).for_each(|p| unlock(&copy.join(&p.path)));
     let mut came = |path: &Path, sum: String| list.iter_mut().for_each(|l| l.note(copy, path, sum.clone()));
-    let brought = plan.bring_and(copy, false, watch, &mut came);
+    let brought = plan.bring_and(copy, false, watch, &|p| theirs.contains(p), &mut came);
     let noted = match &list {
         Some(l) => {
             l.lock(copy);
@@ -519,8 +611,35 @@ pub fn all(copies: &Path) -> Vec<(PathBuf, Origin)> {
     all
 }
 
+/// Files in this copy, and in one that lies in it, that are not in its list: the player's own. Without a list nobody knows of
+/// any.
+fn theirs(copy: &Path) -> Vec<PathBuf> {
+    fn walk(top: &Path, folder: &Path, list: &List, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let (path, name) = (e.path(), e.file_name());
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                if origin(&path).is_some() { out.extend(theirs(&path)) } else { walk(top, &path, list, out) }
+                continue;
+            }
+            let ours = name == NOTE || name == LIST || path.extension().is_some_and(|e| e == "part");
+            // (a name that cannot be listed may be ours: better one too many is kept)
+            if !ours && path.strip_prefix(top).is_ok_and(|p| !list.files.contains_key(p)) {
+                out.push(path);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(list) = List::read(copy) {
+        walk(copy, copy, &list, &mut out);
+    }
+    out
+}
+
+/// Behind the name of a copy: the folder with what the player had put into it.
+const KEPT: &str = "(your files)";
+
 /// Deletes a copy of ours, and nothing that is not one. At once out of sight: nobody reads half
-/// of it.
+/// of it. What the player has put into it stays beside it, in a folder of its own.
 pub fn remove(copies: &Path, copy: &Path) -> Result<()> {
     if origin(copy).is_none() {
         return Err(Error::new(ErrorKind::PermissionDenied, format!("{} is not ours", copy.display())));
@@ -528,6 +647,20 @@ pub fn remove(copies: &Path, copy: &Path) -> Result<()> {
     let away = copies.join(UNFINISHED).join(format!("gone-{}", std::process::id()));
     std::fs::create_dir_all(copies.join(UNFINISHED))?;
     crate::rename(copy, &away)?;
+    let theirs = theirs(&away);
+    if let Some(name) = copy.file_name().filter(|_| !theirs.is_empty()) {
+        let name = |n: u32| copies.join(format!("{} {KEPT}{}", name.to_string_lossy(), if n > 1 { format!(" {n}") } else { String::new() }));
+        let kept = (1..).map(name).find(|p| !p.exists()).unwrap_or_else(|| name(1));
+        let move_all = || {
+            theirs.iter().try_for_each(|file| {
+                let to = kept.join(file.strip_prefix(&away).unwrap_or(file));
+                to.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+                crate::rename(file, &to)
+            })
+        };
+        // (half of them may be there already: nothing is deleted then)
+        move_all().inspect_err(|_| _ = crate::rename(&away, copy))?;
+    }
     unlock_all(&away);
     let done = std::fs::remove_dir_all(away);
     _ = std::fs::remove_dir(copies.join(UNFINISHED));
@@ -623,7 +756,7 @@ mod tests {
         Plan::new(&game, &["Größe".into(), "films".into(), "d".into()]).carry(&copies, "Game", &place, &watch).unwrap();
         let all = ["Größe/a b", "d", "films/b", "films/c"];
         assert!(is_sealed(&place) && all.iter().all(|f| is_locked(&place.join(f)) && !is_locked(&game.join(f))));
-        assert_eq!(sums(&place).into_keys().collect::<Vec<_>>(), all);
+        assert_eq!(sums(&place).into_keys().collect::<Vec<_>>(), all.map(PathBuf::from));
         if cfg!(windows) {
             // (whoever is root on Linux may write everywhere)
             assert!(std::fs::write(place.join("d"), "mine").is_err());
@@ -639,18 +772,18 @@ mod tests {
         std::fs::remove_file(place.join("d")).unwrap();
         std::fs::write(place.join("films/mine"), "mine").unwrap();
         let wrong = look(&place, &watch).unwrap();
-        assert_eq!(wrong, ["d", "films/b", "films/c"]);
+        assert_eq!(wrong, ["d", "films/b", "films/c"].map(PathBuf::from));
         assert!(is_locked(&place.join("Größe/a b")), "nothing was wrong with it");
 
         // the game itself has another `d` by now
         std::fs::write(game.join("d"), "else").unwrap();
         let known = sums(&place);
         let from: Vec<_> = wrong.iter().map(|w| (w.clone(), game.join(w))).collect();
-        assert_eq!(mend(&place, &from, |path, sum| known[path] == sum, &watch).unwrap(), ["films/b", "films/c"]);
-        assert_eq!(look(&place, &watch).unwrap(), ["d"]);
+        assert_eq!(mend(&place, &from, |path, _, sum| known[path] == sum, &watch).unwrap(), ["films/b", "films/c"].map(PathBuf::from));
+        assert_eq!(look(&place, &watch).unwrap(), [PathBuf::from("d")]);
         assert!(is_locked(&place.join("films/b")) && !is_locked(&place.join("films/mine")));
         write(&game, &[("d", 4)]);
-        assert_eq!(mend(&place, &from, |path, sum| known[path] == sum, &watch).unwrap().len(), 3);
+        assert_eq!(mend(&place, &from, |path, _, sum| known[path] == sum, &watch).unwrap().len(), 3);
         assert!(look(&place, &watch).unwrap().is_empty());
         assert_eq!(origin(&place).unwrap().bytes, 3214);
 
@@ -660,9 +793,92 @@ mod tests {
         assert_eq!(look(&place, &watch).unwrap_err().kind(), ErrorKind::NotFound);
         seal(&place, &["films".into(), "d".into()], &watch).unwrap();
         assert!(look(&place, &watch).unwrap().is_empty() && is_locked(&place.join("d")) && !is_locked(&place.join("Größe/a b")));
-        // half a list is none, and nothing outside of the copy is believed
+        // a line that nobody can read costs only itself, and nothing outside of the copy is believed
+        let good = std::fs::read_to_string(place.join(LIST)).unwrap();
+        std::fs::write(place.join(LIST), format!("{good}abc 4 5 ../d\nabc 4 5 a%2fb\nabc 4 5 100%\nabc\n")).unwrap();
+        unlock(&place.join("d"));
+        std::fs::write(place.join("d"), "mine").unwrap();
+        assert_eq!(look(&place, &watch).unwrap(), [PathBuf::from("d")]);
+        assert_eq!(sums(&place).len(), 3);
+        // (it is the player's now)
+        let_go(&place, &["d".into()]).unwrap();
+        assert!(look(&place, &watch).unwrap().is_empty() && std::fs::read_to_string(place.join(LIST)).unwrap().ends_with("a%2fb\nabc 4 5 100%\nabc\n"));
         std::fs::write(place.join(LIST), format!("{LIST_BEGINS}\nabc 4 5 ../d\n")).unwrap();
         assert!(!is_sealed(&place));
+        std::fs::remove_dir_all(&dir).unwrap_or_else(|_| {
+            unlock_all(&dir);
+            std::fs::remove_dir_all(&dir).unwrap();
+        });
+    }
+
+    /// What somebody puts into a copy is theirs: nothing newer takes its place, and it stays when the copy goes.
+    #[test]
+    fn files_of_the_player_in_a_copy() {
+        let dir = std::env::temp_dir().join(format!("wusel-theirs-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&dir);
+        let (game, copies, watch) = (dir.join("game"), dir.join("copies"), Watch::default());
+        write(&game, &[("maps/a", 10), ("hd/x", 20)]);
+        let place = copies.join("Game");
+        Plan::new(&game, &["maps".into()]).carry(&copies, "Game", &place, &watch).unwrap();
+        Plan::new(&game.join("hd"), &["x".into()]).carry(&copies, "HD", &place.join("more/hd"), &watch).unwrap();
+        std::fs::write(place.join("maps/mine"), "mine").unwrap();
+        std::fs::write(place.join("more/hd/mine"), "mine, too").unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        write(&game, &[("maps/mine", 77), ("maps/new", 5)]);
+        fill(&place, &Plan::new(&game, &["maps".into()]), &watch).unwrap();
+        assert_eq!(std::fs::read_to_string(place.join("maps/mine")).unwrap(), "mine");
+        assert!(is_locked(&place.join("maps/new")) && !is_locked(&place.join("maps/mine")));
+        assert_eq!(origin(&place).unwrap().bytes, 15);
+        remove(&copies, &place).unwrap();
+        let kept = copies.join("Game (your files)");
+        let all: Vec<String> = Plan::new(&kept, &["".into()]).parts.iter().map(|p| slashes(&p.path)).collect();
+        assert_eq!(all, ["maps/mine", "more/hd/mine"]);
+        assert!(!place.exists() && !copies.join(UNFINISHED).exists());
+        // the next one has its own folder for them, and one without any leaves nothing
+        Plan::new(&game, &["maps/a".into()]).carry(&copies, "Game", &place, &watch).unwrap();
+        std::fs::write(place.join("b"), "b").unwrap();
+        remove(&copies, &place).unwrap();
+        assert!(copies.join("Game (your files) 2/b").is_file());
+        std::fs::remove_dir_all(&copies).unwrap();
+        Plan::new(&game, &["maps/a".into()]).carry(&copies, "Game", &place, &watch).unwrap();
+        remove(&copies, &place).unwrap();
+        assert!(!copies.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn every_name_has_a_line() {
+        for (name, line) in [(&b"gr\xfcn.swd"[..], "gr%fcn.swd"), ("grün 100%.swd".as_bytes(), "grün 100%25.swd"), (b"a\\b:c", "a%5cb%3ac"), (b"two\nlines\r", "two%0alines%0d"), (b" a  b ", " a  b ")] {
+            assert_eq!(line_of(name), line);
+            assert_eq!(name_of(line).as_deref(), Some(name), "{line}");
+        }
+        for line in ["", ".", "..", "%2e%2e", "a%2fb", "a%0", "a%zz", "a%+1", "%00"] {
+            assert_eq!(name_of(line), None, "{line}");
+        }
+        assert_eq!(path_of_line("WORLDS/grün.swd"), Some(Path::new("WORLDS").join("grün.swd")));
+        assert_eq!(path_of_line("WORLDS//x"), None);
+    }
+
+    /// Names that only such a system has. (macOS takes no name that is not UTF-8.)
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn strange_names_in_a_copy() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = std::env::temp_dir().join(format!("wusel-names-{}", std::process::id()));
+        _ = std::fs::remove_dir_all(&dir);
+        let (game, copies, watch) = (dir.join("game"), dir.join("copies"), Watch::default());
+        write(&game, &[("maps/a\\b.swd", 1), ("maps/a:b.wld", 2), ("maps/two\nlines", 3), ("maps/100%", 4)]);
+        let latin = Path::new("maps").join(OsStr::from_bytes(b"gr\xfcn.swd"));
+        std::fs::write(game.join(&latin), "green").unwrap();
+        let place = copies.join("Game");
+        Plan::new(&game, &["maps".into()]).carry(&copies, "Game", &place, &watch).unwrap();
+        assert!(is_sealed(&place) && look(&place, &watch).unwrap().is_empty());
+        assert_eq!(sums(&place).len(), 5);
+        unlock(&place.join(&latin));
+        std::fs::write(place.join(&latin), "other").unwrap();
+        assert_eq!(look(&place, &watch).unwrap(), [latin.clone()]);
+        assert_eq!(mend(&place, &[(latin.clone(), game.join(&latin))], |_, _, _| true, &watch).unwrap(), [latin]);
+        assert!(look(&place, &watch).unwrap().is_empty());
         remove(&copies, &place).unwrap();
         assert!(!copies.exists());
         std::fs::remove_dir_all(&dir).unwrap();
