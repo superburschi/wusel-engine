@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use wusel_formats::landtex::{FIRST_SET, LandTextures};
+use wusel_formats::landtex::{FIRST_SET, LandTextures, NEW_WORLD};
 use wusel_gpu3d::land::{Look, PICTURES, Paint};
 use wusel_gpu3d::{Light, Place, Renderer, View};
 use wusel_land::chance;
@@ -25,15 +25,16 @@ const OWNERS: [[u8; 3]; 4] = [[36, 72, 200], [214, 40, 28], [236, 196, 40], [40,
 
 pub const LIGHT: Light = Light {
     to: [-0.62, 0.62, 0.48],
-    // On level ground both together are 1: a painted picture has the colours it was painted with
-    sun: [1.5, 1.44, 1.27],
-    sky: [0.25, 0.26, 0.28],
+    // On level ground both together are about 1: a painted picture has the colours it was painted with. (Brighter
+    // or redder, grass glares and sand turns orange.)
+    sun: [1.25, 1.22, 1.13],
+    sky: [0.27, 0.28, 0.3],
     ground: [0.12, 0.13, 0.07],
     haze: [0.42, 0.72, 0.92],
     fades: [260.0, 1400.0],
     reach: 170.0,
     clouds: 0.12,
-    vivid: 1.0,
+    vivid: 0.4,
 };
 
 /// Where haze begins for this camera, and where nothing else is left. Whoever looks down from far above is shown the
@@ -88,11 +89,32 @@ const BEACH: usize = 3;
 const DESERT: usize = 4;
 const ROCK: usize = 5;
 const SNOW: usize = 6;
+const BURNED: usize = 7;
 const PATH: usize = 9;
 const WOOD: usize = 10;
 const HIGH: usize = 11;
 /// Bare earth, khaki.
 const BARE: Sort = kind(("Ground080", 3.4, 0.4, 0.7), true, (42, 1.0), 1.55);
+
+/// Which ground of the fourth game a land is painted with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Soil {
+    /// That of most maps, which the Gold and the History Edition have, and not in an archive
+    #[default]
+    First,
+    /// That of "The New World", with pale beaches and deep green, and lava on the mountains
+    Lava,
+    /// The same with snow there
+    Snow,
+}
+
+/// How a land is painted: how much larger than in the fourth game, what it looks like, and with which ground.
+#[derive(Clone, Copy, Debug)]
+pub struct Painted {
+    pub large: f32,
+    pub country: Country,
+    pub soil: Soil,
+}
 
 /// What is painted differently in a country, compared with [`KINDS`].
 fn paints(country: Country) -> Vec<(usize, Sort)> {
@@ -134,10 +156,15 @@ const PAINTED: u32 = 1024;
 /// Units a page of the fourth game covers there: eight fields, eight rows.
 const PAGE: [f32; 2] = [12.0, 10.392];
 
-/// The painted ground of the fourth game from the user's own copy (`fourth` is its folder): the first set,
-/// which both the Gold and the History Edition have, and not in an archive.
-fn pages(fourth: &Path) -> Result<LandTextures> {
-    LandTextures::open(&fourth.join("Gfx"), FIRST_SET, true).with_context(|| format!("the ground of The Settlers IV in {}", fourth.display()))
+/// The painted ground of the fourth game from the user's own copy (`fourth` is its folder).
+fn pages(fourth: &Path, soil: Soil) -> Result<LandTextures> {
+    let folder = fourth.join("Gfx");
+    let pages = match soil {
+        Soil::First => LandTextures::open(&folder, FIRST_SET, true),
+        Soil::Lava => LandTextures::open(&folder, NEW_WORLD, true),
+        Soil::Snow => LandTextures::new_world_with_snow(&folder, true),
+    };
+    pages.with_context(|| format!("the ground of The Settlers IV in {}", fourth.display()))
 }
 
 fn painted(from: &LandTextures, page: usize, tint: [f32; 3], most: u32) -> Picture {
@@ -189,10 +216,13 @@ fn larger(small: &Picture, times: u32, tint: [f32; 3]) -> Picture {
 
 /// `most`: side of the largest pictures. `large`: how much larger than in the fourth game the painted ground is
 /// drawn. In other games one looks from farther away, compared with people.
-fn look((fourth, files): (&Path, &Files), most: u32, grass: f32, large: f32, country: Country) -> Result<Look> {
-    let pages = pages(fourth)?;
+fn look((fourth, files): (&Path, &Files), most: u32, grass: f32, Painted { large, country, soil }: Painted) -> Result<Look> {
+    let pages = pages(fourth, soil)?;
     let mut kinds = KINDS;
     paints(country).into_iter().for_each(|(which, sort)| kinds[which] = sort);
+    if soil == Soil::Lava {
+        kinds[SNOW] = kinds[BURNED].of(kinds[SNOW].page.0, [1.0; 3]);
+    }
     // (several look alike from close by)
     let close: BTreeSet<&str> = kinds.iter().map(|kind| kind.close.0).collect();
     let close: Vec<_> = close.into_iter().flat_map(|name| [(name, "colour"), (name, "bumps")]).collect();
@@ -227,9 +257,9 @@ fn look((fourth, files): (&Path, &Files), most: u32, grass: f32, large: f32, cou
 
 /// How the ground of a country is painted. The pictures are from the folder of the fourth game and from our own
 /// files; reading them takes a while.
-pub fn ground(renderer: &Renderer, (large, country): (f32, Country), from: (&Path, &Files)) -> Result<Look> {
+pub fn ground(renderer: &Renderer, painted: Painted, from: (&Path, &Files)) -> Result<Look> {
     // Grass hardly reaches to the knee of a person, who is as large in all games
-    look(from, renderer.care.ground, 0.34, large, country)
+    look(from, renderer.care.ground, 0.34, painted)
 }
 
 /// What stands on a node, which kind that is and where exactly.
