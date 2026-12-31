@@ -855,16 +855,23 @@ pub fn hand_on(to: &Path, before: &str, now: &str) {
     }
 }
 
-/// What stays when everybody begins with new settings: the language, where the games are, what somebody has agreed to or
-/// refused, and the way to the graphics card that works here. (Another one may be a black window in which nobody can set it
-/// back.)
-const KEPT: [&str; 8] =
-    ["language", "auto_updates", "test_versions", "crash_reports", "offer_warpzone", "online_service", "graphics", "graphics_failed"];
+/// Whether a line of the settings stays when everybody begins with new ones: only the language, and the folders in which there
+/// is a game. Everything else goes, whatever comes later, too: nobody has to think of a new setting here.
+fn stays_for_all(key: &str, value: &str) -> bool {
+    use wusel_match::{GameId, files};
+    let Some(tag) = key.strip_prefix("folder_") else { return key == "language" };
+    let folder = home::read(Path::new(value));
+    match crate::home::gather::game_of(tag) {
+        Some(game) => game.is_in(&folder),
+        // (another copy of any of them, which nobody uses now)
+        None => GameId::ALL.into_iter().any(|g| g.is_in(&folder)) || files::is_tenth(&folder),
+    }
+}
 
 /// The lines of these settings that stay then, and the preset a new installation has: a file without one is taken for that of
-/// somebody who had played before there were any.
+/// somebody who had played before there were any. (Which graphics work here the start finds out by itself, see `interface.rs`.)
 pub fn kept_for_all(text: &str) -> String {
-    let stays = |l: &&str| l.split_once('=').is_some_and(|(k, _)| KEPT.contains(&k.trim()) || k.trim().starts_with("folder_"));
+    let stays = |l: &&str| l.split_once('=').is_some_and(|(k, v)| stays_for_all(k.trim(), v.trim()));
     text.lines().filter(stays).map(|l| format!("{l}\n")).chain([format!("preset = {}\n", first_preset(false))]).collect()
 }
 
