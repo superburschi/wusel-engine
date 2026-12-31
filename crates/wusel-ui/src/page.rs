@@ -241,6 +241,8 @@ pub struct Entry {
     pub changed: bool,
     /// Visible, but nobody can change it now.
     pub off: bool,
+    /// Of a choice: a bit for each of its names that cannot be had now ([`Node::shut`](crate::node::Node::shut)).
+    pub shut: u16,
     /// Of a slider: how finely its number can be typed, where that is finer than its steps (else 0).
     pub fine: f32,
     /// Takes the change back, and what this one says. The button is there while it is `changed`; lines
@@ -328,6 +330,10 @@ pub enum Cell {
     /// Opens a list or goes to the next: the application decides.
     Press { id: Id, name: Rc<str>, help: Rc<str> },
 }
+
+/// The slot of the button that shows what is experimental, or hides it: [`Items`] with nothing but that one, chosen
+/// while it is shown.
+pub const TRIES: &str = "tries";
 
 impl Page {
     pub fn new(id: impl Into<Id>, kind: &str, title: &str) -> Page {
@@ -518,7 +524,7 @@ impl Value {
 
 impl Entry {
     pub fn new(id: impl Into<Id>, name: &str, help: &str, value: Value) -> Entry {
-        Entry { id: id.into(), name: name.into(), help: help.into(), value, changed: false, off: false, leads: false, fine: 0.0, undo: None, mark: None, note: "".into(), folds: None }
+        Entry { id: id.into(), name: name.into(), help: help.into(), value, changed: false, off: false, shut: 0, leads: false, fine: 0.0, undo: None, mark: None, note: "".into(), folds: None }
     }
 }
 

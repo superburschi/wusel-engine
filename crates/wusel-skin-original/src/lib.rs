@@ -291,7 +291,8 @@ mod tests {
             assert!(look.picture.is_empty() && look.fill[3] >= 0xf0, "{game:?}");
             assert!(contrast(look.fill, look.ink) >= 10.0, "{game:?}: {}", contrast(look.fill, look.ink));
             // the version, read or not, lies on the picture of the start page
-            for (name, look) in theme.named.iter().filter(|l| ["version", "plaque"].contains(&&*l.0)) {
+            // (in ours it lies on the shade below the entries, see `coat`)
+            for (name, look) in theme.named.iter().filter(|l| ["version", "plaque"].contains(&&*l.0) && l.1.fill[3] > 0) {
                 assert!(look.fill[3] >= 0xe0 && contrast(look.fill, look.ink) >= 7.0, "{game:?}, {name}: {:?} on {:?}", look.ink, look.fill);
             }
         }

@@ -42,11 +42,6 @@ pub mod behind;
 
 use behind::{Behind, Pack, Tick};
 
-/// So many players have a button each in the bar. (Those for fingers are large.)
-pub(crate) fn most_faces() -> u8 {
-    if crate::touch::is_phone() { 10 } else { 20 }
-}
-
 /// Replays kept on this machine; older ones are deleted when a game starts.
 pub const KEEP: usize = 40;
 /// Ticks per second of Settlers IV.
@@ -1049,14 +1044,13 @@ impl Control {
             Control::By(Step::Second, true) => tr!("past-second-forth"),
             Control::By(Step::Ten, false) => tr!("past-ten-back"),
             Control::By(Step::Ten, true) => tr!("past-ten-forth"),
-            Control::By(Step::Minute, false) => tr!("past-minute-back"),
-            Control::By(Step::Minute, true) => tr!("past-minute-forth"),
-            Control::By(Step::Minutes, false) => tr!("past-minutes-back"),
-            Control::By(Step::Minutes, true) => tr!("past-minutes-forth"),
+            Control::By(Step::Minute, false) => tr!("bar-minute-back"),
+            Control::By(Step::Minute, true) => tr!("bar-minute-forth"),
+            Control::By(Step::Minutes, false) => tr!("bar-minutes-back"),
+            Control::By(Step::Minutes, true) => tr!("bar-minutes-forth"),
             Control::Slower => tr!("replay-slower"),
             Control::Faster => tr!("replay-faster"),
             Control::Statistics => tr!("ui-standing"),
-            Control::Present => tr!("past-present"),
             _ => String::new(),
         }
     }
@@ -1092,7 +1086,8 @@ pub struct Viewer {
     pub(crate) moments: Moments,
     /// What everybody at this screen sees: what a player saw, or (0) the whole map.
     pub views: Vec<u8>,
-    /// The first of them sees all without fog, with the panels of that player ([`crate::look`]).
+    /// They see all without fog, with the panels of that player ([`crate::look`]): as it begins, and until
+    /// somebody wants to know what that player saw.
     pub open: bool,
     pub texture_set: u32,
     pub map: String,
@@ -1167,7 +1162,7 @@ impl Viewer {
             along: Along::default(),
             moments: Moments::default(),
             views: vec![0],
-            open: false,
+            open: true,
             texture_set: if header.texture_set == 0 { 2 } else { header.texture_set },
             map: header.map.clone(),
             names: Vec::new(),
@@ -1535,7 +1530,6 @@ impl Viewer {
         };
         let was_along = self.with(i).is_some();
         self.look_along(i, next);
-        self.open = false;
         if let Some(view) = self.views.get_mut(i).filter(|_| next.is_none()) {
             *view = if *view < players && !was_along { *view + 1 } else { 0 };
         }
@@ -1544,19 +1538,18 @@ impl Viewer {
     /// One of the people here sees the whole map (0), or what this player saw.
     pub fn choose_view(&mut self, i: usize, player: u8) {
         self.look_along(i, None);
-        self.open = false;
         if let Some(view) = self.views.get_mut(i) {
             *view = player;
         }
     }
 
-    /// All of what a player has, without fog; `None`: with fog again.
+    /// All of what a player has, without fog; `None`: the whole map again.
     pub fn look_at(&mut self, player: Option<u8>) {
-        if let (Some(view), Some(player)) = (self.views.first_mut(), player) {
-            *view = player;
+        if let Some(view) = self.views.first_mut() {
+            *view = player.unwrap_or(0);
         }
         self.look_along(0, None);
-        self.open = player.is_some();
+        self.open = true;
     }
 
     /// Whether the people here may pause and jump.
@@ -1573,9 +1566,7 @@ impl Viewer {
         let may = !self.is_live() && self.may_steer();
         let steer = if may { &STEERING[..] } else { &[] };
         let view = (self.views.len() == 1).then_some(View(0));
-        // (nobody finds one of a hundred this way: then there is the button for the next view)
-        let few = self.players() <= most_faces();
-        let players = (1..=self.players()).filter(|p| self.views.contains(p) || few && self.game().plays(*p));
+        let players = (1..=self.players()).filter(|p| self.views.contains(p) || self.game().plays(*p));
         let plays_on = may && self.room.as_ref().is_none_or(Room::plays_on);
         let films = crate::filming::offered() || crate::filming::is_on();
         let last = [
@@ -1583,6 +1574,8 @@ impl Viewer {
             films.then_some(Film),
             plays_on.then_some(PlayOn),
             self.is_shared().then_some(People),
+            Some(Sight),
+            may.then_some(Present),
         ];
         let whose = std::iter::once(0).chain(players).map(Look);
         steer.iter().copied().chain(view).chain(whose).chain(last.into_iter().flatten()).collect()
@@ -1616,8 +1609,14 @@ impl Viewer {
         match control {
             Control::With(who) => self.with(self.along.at) == Some(who),
             Control::Look(p) => self.with(self.along.at).is_none() && self.views.get(self.along.at) == Some(&p),
+            Control::Sight => self.open || self.shows_whole_map(),
             control => self.is_taken(control),
         }
+    }
+
+    /// Whoever has the bar in hand looks at nobody: there is no fog in that.
+    pub fn shows_whole_map(&self) -> bool {
+        self.views.get(self.along.at) == Some(&0)
     }
 
     pub fn press(&mut self, control: Control) {
@@ -1646,13 +1645,14 @@ impl Viewer {
             }
             Control::By(step, forth) => self.step(step, forth),
             Control::Film => crate::filming::press(),
+            Control::Sight => self.open ^= true,
             Control::Present => {
                 if let Way::Film { clock, .. } = &self.way {
                     let end = clock.end();
                     self.ask(Ask::Go(end));
                 }
             }
-            Control::Ways | Control::Way(_) | Control::Cheats | Control::Win | Control::Lose | Control::Sight | Control::Lab => {}
+            Control::Ways | Control::Way(_) | Control::Cheats | Control::Win | Control::Lose | Control::Lab => {}
         }
     }
 
@@ -1680,8 +1680,11 @@ impl Viewer {
             Control::View(i) if self.views.len() > 1 => format!("{} {}: {}", tr!("replay-view"), i + 1, self.view_name(i.into())),
             Control::View(_) => tr!("replay-view"),
             Control::Look(0) => tr!("replay-whole-map"),
+            Control::Sight => tr!("cheats-sight"),
+            Control::Look(p) if self.is_nameless(p) && self.game().computer(p).is_some() => tr!("bar-computer", n = u32::from(p)),
             Control::Look(p) => self.settler(p),
             Control::PlayOn => tr!("replay-play-on"),
+            Control::Present => tr!("bar-end"),
             Control::Seat(_) | Control::Start | Control::Cancel => self.choice_label(control),
             Control::People if self.along.open => tr!("show-people-done"),
             Control::People => tr!("show-people", n = self.along.names().max(1) as u32),
@@ -1724,10 +1727,10 @@ impl Viewer {
     /// What is going on, for the bar: how fast it goes stands on a button there.
     pub fn state(&self) -> String {
         match () {
-            _ if self.ended() || self.paused() || self.is_live() => self.pace(),
-            _ if self.may_steer() => tr!("replay-shown"),
-            // (whoever cannot change it has no such button)
-            _ => format!("{} · {}", tr!("replay-shown"), self.pace()),
+            _ if self.is_live() => self.pace(),
+            // (whoever cannot change how fast it goes has no button that says it)
+            _ if self.may_steer() => tr!("bar-recording"),
+            _ => format!("{} · {}", tr!("bar-recording"), self.pace()),
         }
     }
 

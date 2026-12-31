@@ -31,7 +31,7 @@ use crate::{
     page::*,
     scene::Scene,
     screen::Room,
-    theme::{Plate, Role, Theme},
+    theme::{Plate, Role, TRIED, TRIED_BAND, Theme},
 };
 use std::{borrow::Cow, rc::Rc};
 use wusel_input::{action::Action, draw::Image};
@@ -368,6 +368,7 @@ const BESIDE: usize = 60;
 /// Title, note and the way back on the left, and what is set for the whole
 /// page on the right.
 pub fn heading(page: &Page, right: Vec<Node>) -> Node {
+    let right: Vec<Node> = tried_of(page).into_iter().chain(right).collect();
     let mut kids = Vec::new();
     if let Some(word) = &page.back {
         kids.push(icon_button(BACK, Sign::Left, word).key(Action::Back));
@@ -386,6 +387,11 @@ pub fn heading(page: &Page, right: Vec<Node>) -> Node {
         Some(n) => column(vec![line, n]).gap(SENTENCE).wide(),
         None => line,
     }
+}
+
+/// The button of the page for what is experimental, if it has one ([`TRIES`]): always beside its name.
+pub fn tried_of(page: &Page) -> Option<Node> {
+    if let Some(Body::Items(l)) = page.part(TRIES) { tried(l) } else { None }
 }
 
 /// So far below the name of a page stands a sentence about it.
@@ -671,7 +677,7 @@ pub fn control(v: &Value) -> Node {
 
 /// The control of an entry, with the entry's name for events.
 pub fn control_of(e: &Entry) -> Node {
-    Node { fine: e.fine, ..control(&e.value) }.id(e.id)
+    Node { fine: e.fine, shut: e.shut, ..control(&e.value) }.id(e.id)
 }
 
 /// The button that takes the change of an entry back, or the room for it.
@@ -689,6 +695,20 @@ pub fn undo_of(e: &Entry) -> Option<Node> {
 pub fn mark(s: Sign, word: &str) -> Node {
     let sign = sign(s, 24.0).tone(Tone::Accent);
     if word.is_empty() { sign } else { row(vec![sign, note(word).lines(1)]).gap(6.0) }
+}
+
+/// The button for what is still being tried out: the same in every look, and yellow while that is shown.
+pub fn tried(l: &Items) -> Option<Node> {
+    let i = l.items.first()?;
+    let on = l.chosen == Some(0);
+    let what = row(vec![sign(Sign::Trial, 24.0), rich(&format!("*{}*", i.name)).lines(1)]).gap(8.0);
+    let n = press(i.id, what).plate(Plate::Tab).help(&i.help);
+    Some(if on { n.look(TRIED) } else { n })
+}
+
+/// The band over the lines about that.
+fn tried_band(e: &Entry, s: Sign) -> Node {
+    row(vec![sign(s, 22.0), rich(&format!("*{}*", e.name)).lines(1).wide()]).gap(8.0).look(TRIED_BAND).wide()
 }
 
 /// A line of the options, with what stands below it. Under each other they all end at the same edge.
@@ -744,8 +764,9 @@ pub fn even_entries(all: &[Entry], w: f32) -> Vec<Node> {
     let wide = needs(all.iter().map(long).max().unwrap_or(0)).clamp(400.0, (w * 0.6).max(400.0));
     let even = |e: &Entry| {
         let n = entry(e);
-        // (a long name that is chosen gets what it needs, rather than being cut)
-        let fits = e.value.chosen().is_some_and(|c| needs(c.trim_end().chars().count()) <= wide);
+        // (one with a long name among those to choose from gets what it needs, rather than being cut: also while a short
+        // one is chosen, or the line would jump under the pointer of whoever goes through them)
+        let fits = needs(long(e)) <= wide;
         if let (Value::Choice { .. }, true) = (&e.value, fits) { with_choices(n, wide, wide) } else { n }
     };
     all.iter().map(even).collect()
@@ -763,7 +784,7 @@ pub fn with_choices(mut n: Node, least: f32, most: f32) -> Node {
 /// A line without that, for looks that add something to it.
 pub fn entry_alone(e: &Entry) -> Node {
     if let Value::Head = e.value {
-        return head(&e.name);
+        return e.mark.as_ref().map_or_else(|| head(&e.name), |m| tried_band(e, m.0));
     }
     let mut kids = vec![label(&e.name).lines(2).wide()];
     if let Some((s, word)) = &e.mark {
@@ -796,22 +817,26 @@ pub fn entry_alone(e: &Entry) -> Node {
 /// (0: never).
 /// What cannot be chosen from a list stays a line.
 pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
-    struct Tile<'a>(Id, &'a str, &'a str, &'a str, bool);
+    // (the last one: the longest that can be chosen there, for which the place is made)
+    struct Tile<'a>(Id, &'a str, &'a str, &'a str, bool, &'a str);
+    fn longest(names: &[Rc<str>]) -> &str {
+        names.iter().map(|n| n.trim_end()).max_by_key(|n| n.chars().count()).unwrap_or("")
+    }
     let node = |t: &Tile| {
-        let Tile(id, name, value, help, off) = *t;
+        let Tile(id, name, value, help, off, _) = *t;
         let says = if value.is_empty() { vec![label(name).lines(2)] } else { vec![note(name).lines(1), label(value).lines(2).roomy()] };
         press(id, row(vec![column(says).gap(0.0).wide()])).plate(Plate::Row).off(off).help(help).width(Len::Fill(1.0))
     };
     let (mut small, mut lines) = (Vec::new(), Vec::new());
     for p in parts {
         match &p.body {
-            Body::Pick(k) => small.push(Tile(k.id, &k.name, k.names.get(k.at).map_or("", |n| n.trim_end()), &k.help, false)),
+            Body::Pick(k) => small.push(Tile(k.id, &k.name, k.names.get(k.at).map_or("", |n| n.trim_end()), &k.help, false, longest(&k.names))),
             Body::Options(all) => {
                 for e in all.iter() {
                     // (all of them open a list, so none has a sign for that, nor room for it)
                     match (&e.value, e.value.chosen().map(|c| c.trim_end())) {
-                        (Value::Press(says), _) => small.push(Tile(e.id, &e.name, says, &e.help, e.off)),
-                        (_, Some(value)) => small.push(Tile(e.id, &e.name, value, &e.help, e.off)),
+                        (Value::Press(says), _) => small.push(Tile(e.id, &e.name, says, &e.help, e.off, says)),
+                        (Value::Choice { names, .. } | Value::Few { names, .. }, Some(value)) => small.push(Tile(e.id, &e.name, value, &e.help, e.off, longest(names))),
                         _ => lines.push(entry(e)),
                     }
                 }
@@ -819,8 +844,8 @@ pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
             _ => {}
         }
     }
-    // (about: a letter takes 12 units, those of the name 11)
-    let words = |t: &Tile| (t.2.chars().count() as f32 * 12.0).max(t.1.chars().count() as f32 * if t.2.is_empty() { 12.0 } else { 11.0 });
+    // (about: a letter takes 12 units, those of the name 11; what is chosen has two lines)
+    let words = |t: &Tile| (t.5.chars().count() as f32 * 12.0 * 0.6).max(t.1.chars().count() as f32 * if t.2.is_empty() { 12.0 } else { 11.0 });
     let fits = |t: &Tile| words(t) + 44.0 <= (width - 12.0) / 2.0;
     let mut out = Vec::new();
     while !small.is_empty() {
@@ -903,7 +928,7 @@ pub fn entries_in(all: &[Entry], room: &Room, w: f32, dress: impl Fn(Node) -> No
 }
 
 /// From this width on a list of options has two clear columns: the names, and what is set.
-const COLUMNS: f32 = 900.0;
+const COLUMNS: f32 = 1600.0;
 /// How wide the second is at least. (A long name that is chosen gets what it needs.)
 const SET: f32 = 460.0;
 
@@ -1025,6 +1050,19 @@ mod tests {
         // all say the same, which is told once below them: two columns, a head over both
         let mut same = some(15, &|_| "Press it, then the new key".into());
         same[0].value = Value::Head;
+        // a line has the same place for each of its values: also where only one of them is too long for the others' width
+        let names: Vec<Rc<str>> = ["easy", "a very strong one that also begins with more goods than anybody else has"].map(Rc::from).to_vec();
+        let of = |at: usize| {
+            let e = Entry::new(crate::node::id("strength"), "Computer players", "", Value::Choice { names: names.clone(), at });
+            let mut out = Vec::new();
+            fn sizes(n: &Node, out: &mut Vec<(f32, f32)>) {
+                out.push((n.least_w, n.most_w));
+                n.kids.iter().for_each(|k| sizes(k, out));
+            }
+            even_entries(&[e], 900.0).iter().for_each(|n| sizes(n, &mut out));
+            out
+        };
+        assert_eq!(of(0), of(1));
         let wide = entries(&same, &room(3000.0), 3000.0);
         assert_eq!(wide.len(), 2);
         assert_eq!(wide[1].kids.iter().map(|c| c.kids.len()).collect::<Vec<_>>(), [7, 7]);

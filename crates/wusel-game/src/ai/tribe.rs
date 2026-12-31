@@ -444,8 +444,9 @@ impl TribeAi {
             .collect()
     }
 
-    /// Keep the list of places to turn dark filled.
-    fn find_places(&mut self, g: &Game, seat: Id) {
+    /// Keep the list of places to turn dark filled. `land`: the squares to work in, once somebody has asked. (A look at every
+    /// cell of the map: with dozens of gardeners who each took one, the match stood still for a second.)
+    fn find_places(&mut self, g: &Game, seat: Id, land: &mut Option<Vec<(i32, i32)>>) {
         const MANY: usize = 20;
         self.places.retain(|&p| !g.is_dark(p));
         if self.places.len() >= MANY / 2 {
@@ -454,8 +455,10 @@ impl TribeAi {
         let Some(home) = g.entities.get(seat).map(|e| sq_of(e.pos)) else {
             return;
         };
-        let (w, land) = Self::squares(g);
-        let work = Self::work_squares(w, &land);
+        let work = land.get_or_insert_with(|| {
+            let (w, land) = Self::squares(g);
+            Self::work_squares(w, &land)
+        });
         if work.is_empty() {
             return;
         }
@@ -501,6 +504,8 @@ impl TribeAi {
     }
 
     fn gardeners(&mut self, g: &mut Game, player: u8, seat: Id) -> u32 {
+        // (nothing turns dark while they are told where to go)
+        let mut land = None;
         for i in 0..self.groups.len() {
             if self.groups[i].kind != GroupKind::Gardeners {
                 continue;
@@ -519,7 +524,7 @@ impl TribeAi {
             }
             self.groups[i].fresh = false;
             self.groups[i].placed = g.tick;
-            self.find_places(g, seat);
+            self.find_places(g, seat, &mut land);
             if self.places.is_empty() {
                 continue;
             }

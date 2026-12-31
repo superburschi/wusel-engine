@@ -48,6 +48,14 @@ impl Game {
             .map(|s| s.mana)
     }
 
+    /// Whether a shaman could cast this (its number in [`Command::DarkShamanCast`](crate::game::Command)) there now.
+    pub fn shaman_can_cast(&self, id: Id, spell: u8, at: Pos) -> bool {
+        let owner = self.entities.get(id).filter(|e| e.alive).map(|e| e.owner);
+        let free = owner.is_some_and(|o| self.world.inside(at) && !self.spared(o, at)) && self.unit(id).is_none_or(|u| !u.inside);
+        // (one that has cast nothing yet has all of its mana)
+        free && self.shaman_mana(id).unwrap_or_else(|| self.shaman_pool()) >= self.shaman_cost(ShamanSpell::of(spell))
+    }
+
     fn shaman_rec(&mut self, id: Id) -> Option<&mut Shaman> {
         let uid = self.entities.get(id)?.uid;
         let pool = self.shaman_pool();

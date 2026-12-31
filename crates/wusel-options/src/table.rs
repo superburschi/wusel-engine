@@ -43,13 +43,13 @@ const fn amount(unit: Unit, original: i32, (min, max): (i32, i32), step: i32) ->
 
 /// The options that work, but are still being tried out. Without the option `experimental` nobody is
 /// offered them, and a new match does not have them. (Not all of them are rules.)
-pub const EXPERIMENTAL: [&str; 3] = ["dark_tribe", "more_tribes", "view_3d"];
+pub const EXPERIMENTAL: [&str; 4] = ["dark_tribe", "more_tribes", "view_3d", "test_versions"];
 
 /// What this program adds to the interface of Settlers IV and nobody has approved yet: a match of that game looks and
 /// works as in the original there until somebody asks for experimental things (option `experimental`), whatever their
 /// preset says. The other games have it as the preset says. Whatever is approved leaves this list, and nothing else has
 /// to be changed.
-pub const WAITING: [&str; 12] = [
+pub const WAITING: [&str; 11] = [
     // the "?" at the panel; the key for the help stays
     "help_button",
     "chains_button",
@@ -60,7 +60,6 @@ pub const WAITING: [&str; 12] = [
     "house_damage",
     "placement_preview",
     "destination_list",
-    "ask_crush",
     "strongest_in",
     "signals",
     "map_drawing",
@@ -467,7 +466,7 @@ pub const OPTIONS: &[Opt] = &[
         C::Interface,
         ALL,
         Kind::Choice(&[("off", "sp-off"), ("time", "opt-clock-time"), ("all", "opt-clock-all")]),
-        // (also beside the look of the original: the founder's word)
+        // (also beside the look of the original)
         [2, 2, 2],
     ),
     local("counters", C::Interface, &[S3], Kind::Switch, [0, 0, 0]),
@@ -494,14 +493,6 @@ pub const OPTIONS: &[Opt] = &[
     // the original's three steps are 10, 24 and 48 pixels for a step of the map, and it begins with the second
     local("view_farther", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
     local("to_the_edges", C::Interface, &[S4], Kind::Switch, [0, 1, 1]),
-    local(
-        "message_list",
-        C::Interface,
-        &[S4],
-        Kind::Choice(&[ORIGINAL, ("time", "opt-message-list-time"), ("apart", "opt-message-list-apart"), ("one", "opt-message-list-one")]),
-        [0, 1, 3],
-    ),
-    local("chat_see_through", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
     local("ware_pages", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
     local(
         "house_signs",
@@ -610,7 +601,8 @@ pub const OPTIONS: &[Opt] = &[
     local("live_map", C::Interface, &[S2, S3, S4], Kind::Switch, [0, 1, 1]),
     local("menu_names", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("fifty_at_once", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
-    local("ask_crush", C::Interface, &[S4], ASK_CRUSH, [0, 0, 1]),
+    // the original asks about every building, Modern only about the last tower
+    local("ask_crush", C::Interface, &[S4], ASK_CRUSH, [0, 0, 2]),
     local("more_keys", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
     local("held_help", C::Interface, &[S4], Kind::Switch, [0, 0, 1]),
     local("order_ring", C::Interface, &[S3, S4], Kind::Switch, [0, 1, 1]),
@@ -1204,7 +1196,7 @@ pub const GROUPS: &[Group] = &[
             ("picture", &["fullscreen", "menu_size", "panel_size", "menu", "front_page"]),
             ("sound", &["music_volume", "fx_volume"]),
             ("controls", &["keys", "pointer_size", "wasd_scroll"]),
-            ("program", &["widelands"]),
+            ("program", &["widelands", "test_versions"]),
         ],
     ),
     of(
@@ -1248,7 +1240,7 @@ pub const GROUPS: &[Group] = &[
             ("start", &["start_kind", "start_choose", "usual_goods"]),
             ("goal", &["goal", "goal_time"]),
             ("peace", &["peace_time", "match_speed"]),
-            ("players", &["guests", "experimental", "dark_tribe", "more_tribes", "same_tribes", "cheats"]),
+            ("players", &["guests", "dark_tribe", "more_tribes", "same_tribes", "cheats"]),
             ("computers", &["computer_towers", "computer_pioneers"]),
         ],
         more: &[

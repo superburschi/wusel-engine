@@ -747,6 +747,26 @@ fn follow_frames(
     Ok(())
 }
 
+/// For pictures: messages ('|'-separated) at the first player's start; "!…": an attack; "2>Anna>…": what this player says, "2a" to the allies, "2o" only to you.
+pub(crate) fn stage(scene: &mut Scene, all: &str) {
+    let at = scene.game().players.first().map(|p| p.start);
+    for m in all.split('|') {
+        let said: Vec<&str> = m.splitn(3, '>').collect();
+        if let (&[by, who, text], Some(tick)) = (&said[..], at.map(|_| scene.game().tick)) {
+            scene.ui.script.tick = tick;
+            use crate::ui::news::Audience;
+            let to = if by.ends_with('a') { Audience::Allies } else if by.ends_with('o') { Audience::One } else { Audience::All };
+            scene.ui.stage(who, by.trim_end_matches(['a', 'o']).parse().unwrap_or(1), to, text);
+        } else if let (Some(text), Some(at)) = (m.strip_prefix('!'), at) {
+            let what = crate::ui::news::About::Event(wusel_game::notices::Notice::Attacked);
+            let spot = crate::ui::news::Spot { at, house: None, what, tick: scene.game().tick };
+            scene.ui.push_kind(text.to_string(), crate::warnings::kind::BATTLE, spot);
+        } else {
+            scene.ui.push_message(m.to_string(), at, false);
+        }
+    }
+}
+
 fn demo_builds(scene: &mut Scene, names: &[String]) {
     let Some(game) = scene.session.game_mut() else {
         return;
@@ -2666,9 +2686,11 @@ fn watch_scene(r: &mut Running, dt: f32) {
         sc.session.keep_past();
         sc.session.tell_looks(seen.may, seen.at);
         sc.ui.bar_tells_time = false;
+        let filled = r.asides.fills(&sc.session);
         let mut time = sc.session.timeline(&mut sc.net.local_paused)?;
         let bar = r.bar.get_or_insert_with(|| home::playback::Playback::new(&r.gpu, r.format));
-        (bar.covered, bar.above) = (covered, sc.ui.peace_reaches() * sc.enlarged * scale);
+        (bar.covered, bar.above) = (covered || filled, sc.ui.peace_reaches() * sc.enlarged * scale);
+        bar.land = sc.ui.beside_map().map(|v| v * sc.enlarged * scale);
         bar.frame(&mut *time, dt, size);
         puts = bar.take_puts();
         #[cfg(not(target_os = "android"))]
@@ -2875,7 +2897,7 @@ fn table_event(r: &mut Running, el: &ActiveEventLoop, event: WindowEvent) {
             r.last_frame = now;
             let covered = home::over::is_open(r) || r.asides.has_ended();
             let Some(t) = r.table.as_mut() else { return };
-            t.covered = covered;
+            t.covered = covered || r.asides.fills(&t.session);
             let wishes = t.frame(interval.as_secs_f32(), size);
             let sim = now.elapsed();
             for w in wishes {
@@ -3368,22 +3390,7 @@ fn without_window(args: Args) -> Result<()> {
             scene.net.local_paused = true;
         }
         if let Ok(m) = std::env::var("WUSEL_DEBUG_MESSAGE") {
-            // messages ('|'-separated) with a map position (icon / window); "!…": an attack;
-            // "2>Anna>…": what this player says
-            let at = scene.game().players.first().map(|p| p.start);
-            for m in m.split('|') {
-                let said: Vec<&str> = m.splitn(3, '>').collect();
-                if let (&[by, who, text], Some(tick)) = (&said[..], at.map(|_| scene.game().tick)) {
-                    scene.ui.script.tick = tick;
-                    scene.ui.stage(who, by.parse().unwrap_or(1), text);
-                } else if let (Some(text), Some(at)) = (m.strip_prefix('!'), at) {
-                    let what = crate::ui::news::About::Event(wusel_game::notices::Notice::Attacked);
-                    let spot = crate::ui::news::Spot { at, house: None, what, tick: scene.game().tick };
-                    scene.ui.push_kind(text.to_string(), crate::warnings::kind::BATTLE, spot);
-                } else {
-                    scene.ui.push_message(m.to_string(), at, false);
-                }
-            }
+            stage(&mut scene, &m);
         }
         if let Ok(list) = std::env::var("WUSEL_DEBUG_CLICKS") {
             // "x,y;x,y;x,y>x2,y2": UI clicks (or drags) before the screenshot
@@ -4169,7 +4176,7 @@ pub fn save_as(r: &mut Running, name: &str) -> String {
             let p = savegame::network_path_of(name, sc.session.running());
             savegame::save_network_with(&p, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk, &roster)
         }
-        None => savegame::save_with(&path, sc.session.running(), &sc.session.crew_memory(), sc.texture_set, &desk),
+        None => savegame::save_with(&path, &sc.session.to_save(), &sc.session.crew_memory(), sc.texture_set, &desk),
     };
     let well = result.is_ok();
     let msg = match result {
@@ -4305,11 +4312,6 @@ fn ui_event(r: &mut Running, ev: Option<ui::UiEvent>) -> bool {
         ui::UiEvent::Hearers => {
             if let Some(sc) = r.scene.as_mut() {
                 sc.net.next_hearers(&sc.session);
-            }
-        }
-        ui::UiEvent::WriteTo(to) => {
-            if let Some(sc) = r.scene.as_mut() {
-                sc.net.to = to;
             }
         }
         ui::UiEvent::TutorialNext => {
@@ -4527,7 +4529,6 @@ fn debug_ui_event(scene: &mut Scene, ev: Option<ui::UiEvent>) {
         Some(ui::UiEvent::Unit(id, p)) => scene.show_unit(id, p),
         Some(ui::UiEvent::Write) => scene.net.open_chat(&scene.session),
         Some(ui::UiEvent::Hearers) => scene.net.next_hearers(&scene.session),
-        Some(ui::UiEvent::WriteTo(to)) => scene.net.to = to,
         Some(ui::UiEvent::FindSettler(t, m)) => scene.find_settlers(t, m),
         Some(ev @ (ui::UiEvent::SaveAs(_) | ui::UiEvent::SaveNow)) => {
             let name = if let ui::UiEvent::SaveAs(name) = ev { name } else { savegame::suggest(&scene.flow.info.title) };

@@ -73,7 +73,7 @@ use wusel_s2::data::BuildingType as S2Building;
 use wusel_s2::geometry::Pt as S2Place;
 
 /// The computer player of Settlers IV. It is part of that game's rules: every
-/// machine runs it, and old savegames contain it. (With `Tweaks::sturdy_computers` off it plays as
+/// machine runs it, and old savegames contain it. (With `Tweaks::sturdy_computers` off its easy and normal levels play as
 /// the original's.)
 pub const S4_OWN: &str = "s4";
 
@@ -82,6 +82,10 @@ pub const S4_OWN: &str = "s4";
 pub const S4_CLASSIC: &str = "s4-classic";
 /// The better of the two levels that game gave its computer players.
 const CLASSIC_LEVEL: u8 = 2;
+
+/// Whom somebody chooses from for Settlers IV who has not asked for more: the original's easy and normal one, which do not get
+/// stuck, and the hard one that plays better.
+pub const S4_USUAL: [(&str, u8); 3] = [(S4_OWN, 1), (S4_OWN, 2), (S4_OWN, 3)];
 
 /// Nobody plays there but a script: a mode has a player of its own ([`crate::modes`]). It is not in
 /// the lists. The recipe is the name of the seat.
@@ -270,6 +274,12 @@ pub struct Computer {
 pub const MOST_RECIPE: usize = 16 << 10;
 
 impl Computer {
+    /// The hard one of Settlers IV: it is ours in every match, whatever the rules say of the easy and the normal one
+    /// (`sturdy_computers`).
+    pub(crate) fn is_ours(&self) -> bool {
+        self.ai == S4_OWN && self.level > 2
+    }
+
     /// Without more cheats than it always has.
     pub fn new(ai: &str, level: u8) -> Computer {
         let known = get(ai);
@@ -384,6 +394,8 @@ impl Computer {
         match self.level {
             _ if !is_usual() => None,
             0 | 1 => None,
+            // (it plays as the original's, which has the goods of its script and no tower)
+            2 if self.ai == S4_OWN => None,
             2 => Some(Head::MIDDLE),
             _ => Some(Head::HARD),
         }
@@ -471,9 +483,9 @@ pub trait Ai: Send + Sync {
     }
 
     /// Whether it begins with more than a person where the game gives its computer players more: the start of
-    /// Settlers IV. The host can choose otherwise ([`crate::setup::Setup::set_start_goods`]).
-    fn wants_start_goods(&self) -> bool {
-        true
+    /// Settlers IV. Only those that play as in the original do. The host can choose otherwise ([`crate::setup::Setup::set_start_goods`]).
+    fn wants_start_goods(&self, _level: u8) -> bool {
+        false
     }
 
     /// It is the usual computer player of Settlers IV in everything but what it builds, and begins with
@@ -766,6 +778,10 @@ impl Ai for S4Own {
     /// (the rules know it: [`Match::set_tempers`])
     fn has_tempers(&self) -> bool {
         true
+    }
+
+    fn wants_start_goods(&self, level: u8) -> bool {
+        self.0.id == S4_CLASSIC || level < 3
     }
 
     /// Never called: the rules run it.

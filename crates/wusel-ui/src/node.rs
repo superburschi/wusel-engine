@@ -148,6 +148,8 @@ pub enum Sign {
     /// From one thing to what comes of it. (Left and right are buttons, and look like them.)
     Leads,
     // of whoever watches
+    /// A step to an earlier moment: `Play` in the mirror.
+    Earlier,
     /// To an earlier moment.
     Before,
     Slower,
@@ -175,6 +177,9 @@ pub enum Sign {
     Trial,
     /// Something to watch: a strip of film.
     Film,
+    /// A window becomes larger, or smaller: two arrows away from each other, or to each other.
+    Larger,
+    Smaller,
     /// How numbers went: two curves over their axes.
     Curves,
     /// Somebody is ready, or not yet: a green field with a tick, a red one with a cross.
@@ -202,7 +207,7 @@ impl Sign {
 }
 
 /// With their names in a skin (`sign.check`).
-pub const SIGNS: [(Sign, &str); 67] = [
+pub const SIGNS: [(Sign, &str); 70] = [
     (Sign::Ready, "ready"),
     (Sign::Unready, "unready"),
     (Sign::Curves, "curves"),
@@ -262,6 +267,7 @@ pub const SIGNS: [(Sign, &str); 67] = [
     (Sign::Move, "move"),
     (Sign::Mirror, "mirror"),
     (Sign::Turn, "turn"),
+    (Sign::Earlier, "earlier"),
     (Sign::Before, "before"),
     (Sign::Slower, "slower"),
     (Sign::Pause, "pause"),
@@ -270,6 +276,8 @@ pub const SIGNS: [(Sign, &str); 67] = [
     (Sign::Eye, "eye"),
     (Sign::Copy, "copy"),
     (Sign::Paste, "paste"),
+    (Sign::Larger, "larger"),
+    (Sign::Smaller, "smaller"),
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -668,6 +676,8 @@ pub struct Node {
     pub picks: Option<Picks>,
     /// Of a choice: its name is a button of its own, see `Page::opens`. There is a blank behind it for a sign.
     pub opens: bool,
+    /// Of a choice: a bit for each of its names that cannot be had now. They are pale, and who presses one is told why.
+    pub shut: u16,
     pub chosen: bool,
     /// Visible, but nobody can use it.
     pub off: bool,
@@ -831,6 +841,7 @@ impl Node {
             key: None,
             picks: None,
             opens: false,
+            shut: 0,
             chosen: false,
             off: false,
             owner: None,

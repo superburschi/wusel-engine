@@ -228,7 +228,13 @@ fn walk(ui: &mut Ui, g: &Game, houses: &[u32], groups: &[Vec<u32>], mut look: im
     };
     for tab in 0..tables::MAIN_TABS.len() {
         for page in 0..5 {
-            if ui.open_tab(tab, page).is_some() {
+            // (that tab may lead to the large window alone, but the pages are there)
+            let of_statistics = [28, 75, 76].get(page).filter(|_| tables::MAIN_TABS[tab].1 == tables::STATISTICS);
+            if let Some(&c) = of_statistics {
+                ui.show_main_tab(tables::MAIN_TABS[tab]);
+                ui.open_page(c);
+            }
+            if of_statistics.is_some() || tables::MAIN_TABS[tab].1 != tables::STATISTICS && ui.open_tab(tab, page).is_some() {
                 look(ui, format!("tab {tab}, page {page}"));
             }
         }
@@ -817,6 +823,29 @@ fn fewer_pages_have_all_buttons() {
     crate::options::EVERY.set(None);
 }
 
+/// In the modern interface the tab with the statistics asks for the large window and leaves the panel alone; in the
+/// original's it opens the page, which stays when the large window is asked for.
+#[test]
+fn the_tab_with_the_statistics() {
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Campaign/roman01.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let g = Game::from_map(&map, rules).unwrap();
+    for every in [1, 0] {
+        crate::options::EVERY.set(Some(every));
+        let mut ui = Ui::new(&dir, 0, g.rules().names()).unwrap();
+        ui.update(&g, 1, &crate::audio::Settings::default());
+        let before: Vec<usize> = ui.open.iter().map(|d| d.container).collect();
+        let tab = ui.by_tip(0, "GUI_MAIN_STAT_TT").unwrap();
+        ui.action(0, &tab);
+        let now: Vec<usize> = ui.open.iter().map(|d| d.container).collect();
+        assert_eq!(ui.take_standing(), every == 1);
+        assert_eq!(before == now, every == 1, "{before:?}, {now:?}");
+        assert_eq!(ui.is_open(28), every == 0);
+    }
+    crate::options::EVERY.set(None);
+}
+
 /// With fewer pages, what was a page of its own opens the one that has it now; the option can
 /// change in the match, and lessons keep what their texts name.
 #[test]
@@ -1109,4 +1138,45 @@ fn a_switch_looks_like_the_games() {
     let ours = Extra { look: Look::Switch, ..Extra::label([f32::from(tick.x), 0.0, 176.0, 20.0], "") };
     // (the game's texts begin two further in)
     assert!((plate::room(&ours)[0] - f32::from(words.x) - 2.0).abs() <= 1.0);
+}
+
+/// While somebody pulls at a slider for the goods the others go with it, and nothing is ordered before it is let go. Every workshop
+/// says how much was worked there, also one that stands still (with the installed game only).
+#[test]
+fn sliders_go_together_and_workshops_say_how_much_they_work() {
+    let Some(dir) = wusel_formats::install::find() else { return };
+    let Ok(map) = wusel_formats::map::MapFile::open(&dir.join("Map/Multiplayer/Arena.map")) else { return };
+    let rules = std::sync::Arc::new(wusel_game::rules::Rules::load(&dir, false).unwrap());
+    let sound = crate::audio::Settings::default();
+    let mut g = Game::from_map(&map, rules.clone()).unwrap();
+    g.step(&[]);
+    crate::options::EVERY.set(Some(1));
+    let mut ui = Ui::new(&dir, g.players[0].tribe, rules.names()).unwrap();
+    ui.open_container(26);
+    ui.update(&g, 1, &sound);
+    let rows = ui.snap.dist_rows.clone();
+    assert!(rows.len() > 1, "{rows:?}");
+    let (track, now) = (rows[0].0, i32::from(rows[0].2));
+    let pulled = if now > 50 { 10 } else { 90 };
+    ui.held = Some(super::Held::Slider(26, track));
+    ui.ctl(26, track).unwrap().value = Some(pulled);
+    ui.update(&g, 1, &sound);
+    let shown: Vec<i32> = rows.iter().map(|r| ui.value(26, r.0)).collect();
+    assert_eq!((shown[0], shown.iter().sum::<i32>()), (pulled, 100), "{shown:?}");
+    assert!(ui.take_commands().is_empty() && ui.snap.dist_rows == rows);
+    ui.held = None;
+    ui.update(&g, 1, &sound);
+    assert_eq!(ui.value(26, track), now, "nobody has let it go there");
+    // a sawmill without anything to saw, later stopped, too
+    let start = g.players[0].start;
+    let at = wusel_game::grid::Spiral::get().up_to(40).iter().map(|e| start.offset(e.dx.into(), e.dy.into())).find(|&c| g.check_build(1, 3, c).is_some()).unwrap();
+    let mill = g.place_finished_building(1, 3, at).unwrap();
+    ui.show_building(mill);
+    for _ in 0..3 * 840 {
+        g.step(&[]);
+        ui.update(&g, 1, &sound);
+    }
+    let says = |ui: &Ui| ui.extras.iter().any(|e| e.text.contains('%'));
+    assert!(says(&ui), "how much it works");
+    crate::options::EVERY.set(None);
 }

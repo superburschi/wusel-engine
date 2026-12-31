@@ -134,7 +134,7 @@ impl Menu {
         (self.t(&format!("game-{}", g.tag)), lines.join("\n"))
     }
 
-    /// Files of Settlers IV are not as in any edition we know: whoever goes on with them is asked no more, until they change again.
+    /// Files of a game are not as in any edition we know: whoever goes on with them is asked no more, until they change again.
     pub fn tell_odd(&mut self, ui: &mut Ui) {
         if self.page() != "start" || !self.sheets.is_empty() || self.world.first {
             return;
@@ -142,21 +142,44 @@ impl Menu {
         let Some(odd) = self.world.odd.clone() else { return };
         let some = |all: &[String]| {
             let more = all.len().saturating_sub(ODD);
-            let names = all.iter().take(ODD).map(|f| plain(f)).collect::<Vec<_>>().join(", ");
+            let names = all.iter().take(ODD).cloned().collect::<Vec<_>>().join(", ");
             if more > 0 { format!("{names} {}", self.tw("odd-more", &[("count", &more.to_string())])) } else { names }
         };
+        let game = self.t(&format!("game-{}", odd.tag));
+        let titled = |key: &str, text: String, answers: &[&str]| Question { title: self.tw(key, &[("game", &game)]), text, ..self.question("", "", answers) };
         let maps = (!odd.maps.is_empty()).then(|| self.tw("odd-maps-text", &[("names", &some(&odd.maps))]));
-        if odd.changed.is_empty() {
+        if odd.changed.is_empty() && odd.missing.is_empty() {
             // (nothing is wrong with the game itself)
-            let q = Question { text: maps.unwrap_or_default(), ..self.question("odd-maps", "", &["ok", "odd-report"]) };
+            let q = titled("odd-maps", maps.unwrap_or_default(), &["ok", "odd-report"]);
             self.world.odd = None;
             self.out(Out::OddTold(false));
             return self.over(ui, None, Place::Center, Over::Ask(q, Then::OddMaps));
         }
-        let mut lines = vec![self.tw("odd-text", &[("folder", &plain(&odd.folder))]), some(&odd.changed), self.tw("odd-ask", &[("page", &self.t("own-copies"))])];
+        let folder = odd.folder.clone();
+        let of = |word: &str, files: &[String]| (!files.is_empty()).then(|| format!("{}\n{}", self.tw(word, &[("folder", &folder)]), some(files)));
+        let mut lines: Vec<String> = of(if odd.copy { "broken-text" } else { "odd-text" }, &odd.changed).into_iter().chain(of("odd-missing", &odd.missing)).collect();
+        if !odd.lacks.is_empty() {
+            lines.push(odd.lacks.iter().map(|l| self.t(&format!("odd-no-{l}"))).collect::<Vec<_>>().join("\n"));
+        }
+        // (only whoever has changed something wants to change it again)
+        lines.push(match () {
+            _ if odd.hd => self.t("broken-hd"),
+            _ if odd.copy => {
+                let page = self.t("own-copies");
+                let again = if odd.edition.is_empty() { self.t("broken-same") } else { self.tw("broken-ask", &[("edition", &odd.edition)]) };
+                format!("{again} {}", self.tw("broken-other", &[("page", &page)]))
+            }
+            _ if odd.changed.is_empty() => self.t("odd-again"),
+            _ => self.tw("odd-ask", &[("page", &self.t("own-copies"))]),
+        });
         lines.extend(maps);
-        let answers: &[&str] = if odd.may_go_on { &["files-other", "odd-go-on"] } else { &["files-other"] };
-        let q = Question { text: lines.join("\n\n"), ..self.question("odd", "", answers) };
+        let (title, go_on) = match () {
+            _ if odd.copy => ("broken", "broken-go-on"),
+            _ if odd.changed.is_empty() => ("odd-less", "odd-go-on"),
+            _ => ("odd", "odd-go-on"),
+        };
+        let answers = ["files-other", go_on];
+        let q = titled(title, lines.join("\n\n"), &answers[..if odd.may_go_on { 2 } else { 1 }]);
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Odd));
     }
 

@@ -1013,6 +1013,16 @@ pub fn arrange(page: &Page, room: &Room, theme: &Theme, hd: bool) -> Option<Node
         left = b.x + w * z;
     }
 
+    // what is still being tried out: its button in the upper right corner, on every page that has it
+    let tries = wusel_ui::skin::tried_of(page);
+    let rest = tries.is_some().then(|| Page { parts: page.parts.iter().filter(|p| p.slot != TRIES).cloned().collect(), ..page.clone() });
+    if let Some(n) = tries {
+        let name = if let Some(Body::Items(l)) = page.part(TRIES) { l.items.first().map_or("", |i| &*i.name) } else { "" };
+        let w = (board::wide(name, Role::Body, theme) * SMALL / z + 62.0).max(150.0);
+        b.put(n, b.w - SIDE - w - 6.0, if b.low { 14.0 } else { 26.0 }, w, 28.0);
+    }
+    let page = rest.as_ref().unwrap_or(page);
+
     // the title in its cartouche, which is as wide as it takes
     let words = (board::wide(&page.title, Role::Title, theme) / z / small + 20.0).clamp(180.0, (b.w - 300.0) / small);
     let (w, h) = ((226.0 + words) * small, 106.0 * small);
@@ -2286,6 +2296,7 @@ fn asked(e: &Entry, wide: f32, z: f32, theme: &Theme) -> Node {
     let rest = wide - first - 14.0;
     let few = |names: &[std::rc::Rc<str>]| names.len() <= 3 && names.iter().all(|n| board::wide(n.trim_end(), Role::Label, theme) * SMALL / z + 30.0 <= rest / names.len() as f32);
     let line = match &e.value {
+        Value::Head if e.mark.is_some() => return wusel_ui::skin::entry_alone(e).height(Len::Units(20.0 * z)),
         Value::Head => return label(&e.name).tone(BLUE).lines(1),
         Value::Switch(on) if plain => {
             let mut n = row(vec![switch(*on).id(e.id), label(&e.name).times(0.92).lines(2).wide()]).gap(8.0 * z);

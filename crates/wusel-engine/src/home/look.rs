@@ -152,6 +152,12 @@ impl Asked {
 }
 
 impl Which {
+    /// The menu of this game, ours for it or the one it had, whatever the player has chosen.
+    pub(super) fn of_game(g: GameId, ours: bool) -> Which {
+        let language = language_of(&crate::tr::language());
+        if ours { Which::Drawn(g, language, fine()) } else { Which::Original(g, language, fine()) }
+    }
+
     pub fn now(under: Under) -> Which {
         Asked::now(under).which()
     }

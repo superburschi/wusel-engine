@@ -468,6 +468,7 @@ impl Ui {
                 }
             }
         }
+        self.worked.look(g, player);
         self.snap.min_carriers = ps.min_carriers;
         self.snap.most_carriers = g.most_kept_carriers();
         self.snap.tool_orders = ps.tool_orders.clone();
@@ -1957,6 +1958,8 @@ impl Ui {
         let knobs = by_y(8, 0);
         self.snap.dist_rows.clear();
         let dragging = matches!(self.held, Some(super::Held::Slider(26, _)));
+        let rows: Vec<(u16, u8)> = tracks.iter().zip(&consumers).map(|(t, c)| (t.id, c.1)).collect();
+        let coming = self.while_dragged(26, &rows);
         for i in 0..tracks.len().max(pics.len()) {
             let row = consumers.get(i).copied();
             let ids: Vec<u16> = [pics.get(i), tracks.get(i), labels.get(i), knobs.get(i)]
@@ -1985,7 +1988,7 @@ impl Ui {
             }
             let name = self.building_name(b);
             if let Some(t) = tracks.get(i) {
-                self.set_value(26, t.id, w as i32);
+                self.set_value(26, t.id, coming.as_ref().map_or(w, |new| new[i]).into());
                 let shown = self.value(26, t.id);
                 // the building's name; while a slider of the page is being
                 // dragged every row shows its percentage instead (the
@@ -1997,6 +2000,15 @@ impl Ui {
                 self.snap.dist_rows.push((t.id, b, w));
             }
         }
+    }
+
+    /// While one of these sliders (its id and what counts now) is dragged: what all of them will be when it is let go. The orders
+    /// go out only then.
+    fn while_dragged(&self, c: usize, rows: &[(u16, u8)]) -> Option<Vec<u8>> {
+        let Some(super::Held::Slider(of, id)) = self.held else { return None };
+        let i = rows.iter().position(|r| of == c && r.0 == id)?;
+        let now: Vec<u8> = rows.iter().map(|r| r.1).collect();
+        Some(spread(&now, i, self.value(c, id).clamp(0, 100) as u8))
     }
 
     // ---- production: tool bar (47) and weapon bar (46) ----
@@ -2105,6 +2117,7 @@ impl Ui {
             .cloned()
             .collect();
         self.snap.weapon_rows.clear();
+        let mut percents = Vec::new();
         for t in &tracks {
             // the weapon whose icon row contains the track
             let w = weapons
@@ -2127,12 +2140,16 @@ impl Ui {
             }
             let Some(g) = w else { continue };
             let p = pct.get(g as usize).copied().unwrap_or(0);
-            self.set_value(46, t.id, p as i32);
-            let shown = self.value(46, t.id);
-            if let Some(l) = label {
-                self.set_text(46, l, format!("{shown}%"));
-            }
+            percents.push(label);
             self.snap.weapon_rows.push((t.id, g, p));
+        }
+        let rows: Vec<(u16, u8)> = self.snap.weapon_rows.iter().map(|r| (r.0, r.2)).collect();
+        let now = self.while_dragged(46, &rows).unwrap_or_else(|| rows.iter().map(|r| r.1).collect());
+        for (((id, _), percent), label) in rows.into_iter().zip(now).zip(percents) {
+            self.set_value(46, id, percent.into());
+            if let Some(l) = label {
+                self.set_text(46, l, format!("{}%", self.value(46, id)));
+            }
         }
     }
 
@@ -2595,8 +2612,10 @@ impl Ui {
                 if let Some(k) = self.by_tip(38, "GUI_ETT_TT") {
                     self.set_pressed(38, k.id, super::has_long_help());
                 }
+                // (messages are always shown: there is nothing to choose)
                 if let Some(k) = self.by_tip(38, "GUI_SHOWMESSAGES_TT") {
-                    self.set_pressed(38, k.id, crate::settings::now().show_messages);
+                    self.set_hidden(38, k.id, true);
+                    self.set_hidden(38, k.id + 1, true);
                 }
                 // as the original's game settings page: difficulty title and
                 // level, captions; the scroll-speed slider is usable only
@@ -2665,10 +2684,6 @@ impl Ui {
             _ if c == 39 => return self.message_page_action(k.id),
             "GUI_SCROLLING_TT" if k.kind == 1 => {
                 crate::settings::update(|s| s.border_scroll = !s.border_scroll);
-                return Some(UiEvent::Clicked);
-            }
-            "GUI_SHOWMESSAGES_TT" => {
-                crate::settings::update(|s| s.show_messages = !s.show_messages);
                 return Some(UiEvent::Clicked);
             }
             _ => {
@@ -2774,6 +2789,10 @@ impl Ui {
                 return Some(event);
             }
             if let Some(&tab) = tables::MAIN_TABS.iter().find(|t| t.0 == name) {
+                if tab.1 == tables::STATISTICS && self.has_only_large_statistics() {
+                    self.standing = true;
+                    return Some(UiEvent::Clicked);
+                }
                 self.hand_turns();
                 self.context = super::Context::None;
                 self.work_area = None;
@@ -2852,7 +2871,6 @@ impl Ui {
             56 => self.magic_action(k),
             48 => self.recruit_action(k),
             29 | 30 | 32 => self.settlers_action(c, k),
-            59..=71 => self.messages_action(c, k),
             46 | 47 => self.bar_action(c, k),
             50 => {
                 let g = *self.button_good.get(&k.image)?;
@@ -2875,7 +2893,6 @@ impl Ui {
             28 | 75 | 76 => self.statistics_action(c, k),
             36..=39 => self.options_action(c, k),
             super::settings_pages::OWN => self.own_page_action(k.id),
-            people::PAGE => self.people_action(k.id),
             34 if self.asked.is_some() => self.answer(name == "GUI_Q_YES_TT"),
             34 => match name.as_str() {
                 "GUI_Q_YES_TT" => Some(UiEvent::QuitToMenu),

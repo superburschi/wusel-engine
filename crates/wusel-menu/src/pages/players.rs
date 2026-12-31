@@ -151,6 +151,13 @@ impl Menu {
         self.over(ui, None, Place::Center, Over::Ask(q, Then::Cheats));
     }
 
+    /// Nor does a match go on from a moment that is over: whoever gives an order there is asked. (The answer goes
+    /// the way of the other one.)
+    pub fn ask_play_on(&mut self, ui: &mut Ui) {
+        let q = self.question("ask-play-on", "ask-play-on-text", &["no", "ask-play-on-yes"]);
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Cheats));
+    }
+
     /// Whether they want the land of their match in 3D.
     pub fn ask_solid(&mut self, ui: &mut Ui, needs: Solid) {
         let with_size = |key: &str, n: u32| self.tw(key, &[("size", &n.to_string())]);

@@ -2,7 +2,7 @@
 
 //! What lies over a page: short lists, one place of a match, answers.
 
-use super::computers::{builds, is_a_plan, only_tribe};
+use super::computers::{builds, is_a_plan, is_usual, only_tribe};
 use super::named;
 use crate::{
     menu::{COLORS_MORE, EXPERIMENTS, FOREIGN, Menu, PICTURES, Question, Then},
@@ -140,6 +140,11 @@ impl Menu {
     pub(super) fn computers_here(&self, s: &Setup, n: u8) -> Vec<Computer> {
         let mut all = s.computers(n);
         let now = s.place(n).and_then(|p| p.computer.as_ref());
+        // (Settlers IV: three, and whoever is there already; a tribe that they cannot play has its own)
+        if self.only_usual(s) && s.place(n).is_none_or(|p| p.tribe.is_none_or(|t| ai::get(ai::S4_OWN).is_some_and(|a| a.about().plays(t)))) {
+            all.retain(|c| is_usual(c) || now.is_some_and(|x| (&x.ai, x.level) == (&c.ai, c.level)));
+            return all;
+        }
         // (whoever shows the plans has them all)
         if !self.experiments() && !self.at.free.showing {
             all.retain(|c| now.is_some_and(|x| x.ai == c.ai) || !ai::find(c).is_some_and(|a| a.is_on_trial()));
@@ -471,7 +476,7 @@ impl Menu {
             main.push(self.small("watch", "place-watch", None));
         }
         // (what the usual one builds is chosen below: here are its levels)
-        let builds = if host && own.is_none() && !s.campaign { builds(&self.computers_here(s, n)) } else { Vec::new() };
+        let builds = if host && own.is_none() && !s.campaign && !self.only_usual(s) { builds(&self.computers_here(s, n)) } else { Vec::new() };
         if host && own.is_none() {
             let mut offered = self.computers_here(s, n);
             offered.retain(|c| c.ai == ai::S4_OWN || !builds.iter().any(|b| b.ai == c.ai));
@@ -545,7 +550,7 @@ impl Menu {
             }
             // (the usual one has a line for each of its levels)
             let levels = &about.levels;
-            if levels.len() > 1 && !is_a_plan(c) && s.computers(n).first().is_none_or(|usual| usual.ai != c.ai) {
+            if levels.len() > 1 && !is_a_plan(c) && !self.only_usual(s) && s.computers(n).first().is_none_or(|usual| usual.ai != c.ai) {
                 let names = levels.iter().map(|l| self.level_name(l)).collect();
                 page = page.with("level", Body::Pick(self.pick("level", "level", names, usize::from(c.level).saturating_sub(1))));
             }
@@ -577,6 +582,11 @@ impl Menu {
         if x.is_bonus() { (format!("{} {name}", self.t("bonus-so")), self.t("bonus-help")) } else { (name, self.t("cheat-help")) }
     }
 
+    /// The same, where one level of it has more to say of itself.
+    pub(crate) fn about_computer(&self, c: &Computer, a: &ai::About) -> String {
+        self.known(&format!("ai-{}-{}-text", c.ai, c.level), &[]).unwrap_or_else(|| self.ai_text(a))
+    }
+
     pub(crate) fn ai_text(&self, a: &ai::About) -> String {
         self.known(&format!("ai-{}-text", a.id), &[]).unwrap_or_else(|| a.text.clone())
     }
@@ -591,7 +601,7 @@ impl Menu {
             if !a.author.is_empty() {
                 text.push(plain(&self.tw("by", &[("name", &a.author)])));
             }
-            text.push(plain(&self.ai_text(a)));
+            text.push(plain(&self.about_computer(c, a)));
         }
         if known.as_ref().is_some_and(|a| !a.has_tempers()) {
             text.push(self.t("temper-own"));
@@ -813,9 +823,8 @@ impl Menu {
             Then::Wrong(text) => self.report_wrong(ui, &text),
             Then::Source(id) => self.show_source(ui, &id),
             Then::Update => self.take_update(ui),
-            Then::Tried => self.out(if answer == 1 { Out::Quit } else { Out::Install }),
             Then::Offer => self.offer_answered(ui, answer),
-            Then::Experiments => self.show_experiments(ui),
+            Then::Experiments(wanted) => self.show_experiments(ui, wanted),
             Then::OpenAnyway(campaign, mission) => self.open_anyway(ui, &campaign, &mission, answer == 1),
             Then::Remove => self.out(Out::Installing(SetupStep::Remove { all: answer == 1 })),
             Then::Leave => {

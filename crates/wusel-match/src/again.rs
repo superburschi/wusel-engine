@@ -80,8 +80,13 @@ impl Setup {
             p.at = was.at.filter(|_| same_starts && !self.starts.choose);
             p.closed = if same { was.closed } else { was.closed || p.closed };
             p.computer = was.computer.as_ref().filter(|_| !p.closed).map(as_it_is_now);
-            p.plain_start = was.plain_start && p.computer.is_some();
             self.check_computer(p);
+            // (what nobody has chosen is as these options say)
+            p.plain_start = match &p.computer {
+                Some(c) if old.begins_as_usual(was) => self.begins_plain(c),
+                Some(_) => was.plain_start,
+                None => false,
+            };
         }
         self.places = places;
         for n in 1..=self.places.len().min(old.places.len()) as u8 {

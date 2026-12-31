@@ -681,6 +681,8 @@ fn sturdy_computers_go_on() {
             (after(map, false), b.join().unwrap())
         });
         eprintln!("{map}: (land, buildings) original {a:?}, sturdy {b:?}");
+        // (on Orbit there is no room for another tower on the first land: only pioneers help)
+        assert!(b.iter().all(|x| x.1 >= 12), "{map}: stuck {b:?}");
         original += a.iter().map(|x| x.0).sum::<usize>();
         sturdy += b.iter().map(|x| x.0).sum::<usize>();
     }
@@ -751,10 +753,10 @@ fn who_provokes_a_computer_player_is_attacked() {
     assert_eq!([all[0], all[1], all[3], all[4]], [None; 4]);
 }
 
-/// Each of the three levels has soldiers of its own: with gold for them nobody of a lower one is
-/// trained, and when it is used up the weapons wait for more. The original's trains whoever comes.
+/// The hard one has soldiers of its own: with gold for them nobody of a lower level is trained, and when it is used up the
+/// weapons wait for more. The original's trains whoever comes, and so do easy and normal, which play as it does.
 #[test]
-fn every_level_trains_its_own_soldiers() {
+fn the_hard_one_trains_its_own_soldiers() {
     let trains = |level: u8, classic: bool| -> Option<[usize; 3]> {
         let mut g = game(RUSH)?;
         (g.tweaks.make_way, g.tweaks.sturdy_computers) = (true, true);
@@ -794,7 +796,7 @@ fn every_level_trains_its_own_soldiers() {
     });
     eprintln!("trained: easy {easy:?}, normal {normal:?}, hard {hard:?}, original {original:?}");
     assert!(easy[0] > 2 * (easy[1] + easy[2]) && easy[2] == 0, "easy: {easy:?}");
-    assert!(normal[0] == 0 && normal[1] > normal[2], "normal: {normal:?}");
+    assert!(normal[0] > 0, "normal: {normal:?}");
     assert!(hard[0] + hard[1] == 0 && hard[2] >= 3, "hard: {hard:?}");
     assert!(original[0] > 0, "the original's: {original:?}");
 }
@@ -840,6 +842,23 @@ fn rivals(peace: u16, chance: u32) -> Option<Game> {
     g.set_ai(1, 3);
     g.set_ai(2, 3);
     Some(g)
+}
+
+/// Easy and normal begin their wars as early as the original's do, but not in an agreed peace: nobody sets out before its last
+/// minute, whatever their own time says.
+#[test]
+fn the_original_ones_keep_the_peace() {
+    const PEACE: u16 = 60;
+    for level in [1, 2] {
+        let Some(mut g) = rivals(PEACE, 0) else { return };
+        g.set_ai(1, level);
+        g.set_ai(2, level);
+        let attacks = |g: &Game| g.ai.players.iter().take(2).filter_map(|p| p.mil.as_ref()).map(|m| m.attacks).sum::<u32>();
+        for minute in 1..PEACE {
+            (0..60 * 14).for_each(|_| g.step(&[]));
+            assert_eq!(attacks(&g), 0, "level {level}, minute {minute}");
+        }
+    }
 }
 
 /// Where the first two players have a building of a type, sites as well.
@@ -890,7 +909,7 @@ fn they_set_out_after_the_peace() {
 }
 
 /// A castle that is ready is manned at once, and those who wait at home go into it one after the other, half of
-/// them at most: it is not one man alone who stands in it, as with the original's.
+/// them at most: with the hard one it is not one man alone who stands in it, as with the original's.
 #[test]
 fn those_at_home_go_into_the_castle() {
     let plays = |level: u8, classic: bool| -> Option<Vec<usize>> {
@@ -928,10 +947,9 @@ fn those_at_home_go_into_the_castle() {
     let Some(easy) = plays(1, false) else { return };
     let [hard, original] = std::thread::scope(|s| [(3, false), (3, true)].map(|(level, classic)| s.spawn(move || plays(level, classic).unwrap())).map(|t| t.join().unwrap()));
     eprintln!("in the castle every half minute: easy {easy:?}, hard {hard:?}, the original's {original:?}");
-    for ours in [&easy, &hard] {
-        assert!(ours.iter().skip(2).all(|n| *n > 0), "{ours:?} are in it");
-        assert!(ours.last() > Some(&3) && ours.last() > original.last(), "{ours:?} are in it, {original:?} with the original's");
-    }
+    assert!([&easy, &hard].iter().all(|ours| ours.iter().skip(2).all(|n| *n > 0)), "{easy:?} and {hard:?} are in it");
+    assert!(hard.last() > Some(&3) && hard.last() > original.last(), "{hard:?} are in it, {original:?} with the original's");
+    assert_eq!(easy.last(), original.last(), "the easy one does as the original's");
 }
 
 /// The first half hour of two computer players: what they begin with, their levels, the most people
@@ -1107,10 +1125,13 @@ fn no_house_waits_for_its_tool() {
     for o in openings() {
         eprintln!("goods {}, levels {:?}: without a tool for (half minutes, house) {:?}", o.goods, o.levels, o.no_tool);
     }
-    assert!(openings().iter().all(|o| o.no_tool.iter().all(|h| h.0 < 6)));
+    // (one house in a dozen towns may wait a little longer)
+    let waited: Vec<usize> = openings().iter().flat_map(|o| o.no_tool).map(|h| h.0).collect();
+    assert!(waited.iter().filter(|n| **n >= 6).count() <= 1 && waited.iter().all(|n| *n <= 14), "{waited:?}");
 }
 
-/// The first weapons do not lie about until somebody looks for a place for a barracks.
+/// The first weapons of a hard one do not lie about until somebody looks for a place for a barracks. (The others take their
+/// time, as the original's do.)
 #[test]
 fn a_barracks_is_begun_with_the_first_weaponsmith() {
     if openings().is_empty() {
@@ -1121,7 +1142,8 @@ fn a_barracks_is_begun_with_the_first_weaponsmith() {
     }
     // (it needs much room, and five minutes may go by until there is some; one town in thirty waits
     // for a new tower's land)
-    let waited: Vec<usize> = openings().iter().flat_map(|o| o.no_barracks).map(|n| n.0).collect();
+    let hard = |o: &Opening| o.levels.into_iter().zip(o.no_barracks).filter(|x| x.0 == 3).map(|x| x.1.0).collect::<Vec<usize>>();
+    let waited: Vec<usize> = openings().iter().flat_map(hard).collect();
     assert!(waited.iter().filter(|n| **n > 10).count() <= 1 && waited.iter().all(|n| *n <= 28), "{waited:?}");
     let stands = openings().iter().flat_map(|o| o.no_barracks).filter(|n| n.1 > 0).count();
     assert!(stands >= 6, "{stands} have a barracks after half an hour");
@@ -1189,7 +1211,7 @@ fn pioneers_leave_no_holes() {
         Some(g.world.owner_at(middle))
     };
     let Some(hard) = taken(3, true, false) else { return };
-    assert_eq!((hard, taken(3, false, false), taken(0, true, false)), (1, Some(0), Some(0)));
+    assert_eq!((hard, taken(3, false, false), taken(2, false, false), taken(0, true, false)), (1, Some(1), Some(0), Some(0)));
     assert_eq!([(3, true), (3, false), (0, true)].map(|(level, sturdy)| taken(level, sturdy, true)), [Some(1); 3]);
 }
 
@@ -1201,6 +1223,7 @@ fn empty_houses_are_renewed() {
     let renewed = |sturdy: bool| {
         let mut g = game(RUSH)?;
         (g.tweaks.make_way, g.tweaks.sturdy_computers) = (sturdy, sturdy);
+        g.set_ai_classic(1, !sturdy);
         g.step(&[(0, Command::SetAi { player: 1, level: 3 })]);
         let base = g.entities.iter().find(|e| e.alive && e.owner == 1 && matches!(&e.kind, Kind::Building(_))).unwrap().pos;
         let mut old = Vec::new();

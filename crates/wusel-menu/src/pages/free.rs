@@ -540,8 +540,8 @@ impl Menu {
         let Some(mut s) = self.arranged() else { return };
         // (whoever sits here has a computer player like the others, with the same goods at the start)
         let Some(here) = self.plays_here(&s) else { return self.out(Out::TestMatch(s)) };
-        let alike = s.places.iter().find(|p| p.computer.as_ref().is_some_and(|c| c.ai == here.ai)).map(|p| p.plain_start);
-        let plain = alike.unwrap_or_else(|| wusel_match::ai::find(&here).is_some_and(|a| !a.wants_start_goods()));
+        let alike = s.places.iter().find(|p| p.computer.as_ref().is_some_and(|c| (&c.ai, c.level) == (&here.ai, here.level))).map(|p| p.plain_start);
+        let plain = alike.unwrap_or_else(|| s.begins_plain(&here));
         for n in s.players_of(self.world.machine) {
             if let Some(p) = usize::from(n).checked_sub(1).and_then(|n| s.places.get_mut(n)) {
                 p.computer = Some(here.clone());
@@ -1151,14 +1151,14 @@ impl Menu {
     pub(crate) fn computer_with(&self, c: &Computer, temper: Temper, mark: &str) -> String {
         let (name, mut more) = self.computer_words(c, temper, mark);
         more.extend(self.cheat_words(c.cheats.iter().copied()).into_iter().find(|w| !w.is_empty()));
-        if more.is_empty() { name } else { format!("{name} ({})", more.join(", ")) }
+        if more.is_empty() { name } else { with_more(&name, &more.join(", ")) }
     }
 
     /// The same for a list of places: whoever cheats has a [`CHEATS`], which the note of the page explains.
     fn computer_marked(&self, c: &Computer, temper: Temper, mark: &str) -> String {
         let (name, more) = self.computer_words(c, temper, mark);
         let mark = if cheats(c) { CHEATS } else { "" };
-        if more.is_empty() { format!("{name}{mark}") } else { format!("{name} ({}{mark})", more.join(", ")) }
+        if more.is_empty() { format!("{name}{mark}") } else { with_more(&name, &format!("{}{mark}", more.join(", "))) }
     }
 
     /// "* cheats", on one line.
@@ -1183,6 +1183,7 @@ impl Menu {
         let level = if mark.is_empty() { level } else { Some(format!("{}{mark}", level.unwrap_or_default())) };
         // (where it is shown it has a short name, with its level)
         let (name, level) = match level {
+            Some(_) if !self.at.free.showing && self.own_name_of(c).is_some() => (format!("{}{mark}", self.own_name_of(c).unwrap_or_default()), None),
             Some(l) if self.at.free.showing && c.ai == ai::S4_OWN => {
                 let large: String = l.chars().take(1).flat_map(char::to_uppercase).chain(l.chars().skip(1)).collect();
                 (self.tw("showcase-who", &[("level", &large)]), None)
@@ -1491,8 +1492,21 @@ impl Menu {
                 }
             }
         }
+        // (what is still being tried out: below the others, see `tried_last`)
+        out.extend(self.tried_rules(s).into_iter().filter(|_| self.tries_beside_players()));
         out.push(Entry::new(self.id(MORE_RULES), &self.t(if self.is_page_of_four() { "presets-other" } else { "rules-more" }), &self.t("rules-more-help"), Value::Press(says.into())));
         out
+    }
+
+    /// Whether the rules that are still being tried out stand beside the players. (The board of Settlers IV has no room
+    /// for them: there they are with all others.)
+    fn tries_beside_players(&self) -> bool {
+        self.switched("experimental") == Some(true) && !(self.is_page_of_four() && !self.is_drawn())
+    }
+
+    fn tried_rules(&self, s: &Setup) -> Vec<Entry> {
+        let all = self.other_rules_of(s).into_iter().flat_map(|g| g.1);
+        all.filter(|e| matches!(e.mark, Some((Sign::Trial, _)))).collect()
     }
 
     /// A line about a match that is no option. `changed`: not as usual.
@@ -1584,7 +1598,9 @@ impl Menu {
                 let names = all.iter().map(|g| self.t(if g == own { "economy-own" } else { "economy-complex" }).into()).collect();
                 let at = all.iter().position(|g| *g == s.rules()).unwrap_or(0);
                 let mark = Some((Sign::Trial, self.t("experimental").into()));
-                of_match.push(Entry { mark, ..self.of_match("economy", "economy", Value::Choice { names, at }, at > 0) });
+                if at > 0 || self.experiments() {
+                    of_match.push(Entry { mark, ..self.of_match("economy", "economy", Value::Choice { names, at }, at > 0) });
+                }
             }
             // (no rule of the match: whether the tribes of other games are offered to whoever sits here)
             if let Some(o) = self.guests().filter(|_| host && self.world.only.is_none()) {
@@ -1652,16 +1668,21 @@ impl Menu {
             groups.retain(|g| !g.1.is_empty());
         }
         let nothing = groups.is_empty();
+        let beside = self.tries_beside_players() && find.is_empty();
+        groups.iter_mut().for_each(|g| g.1.retain(|e| !beside || !matches!(e.mark, Some((Sign::Trial, _)))));
+        groups.retain(|g| !g.1.is_empty());
         let mut lines: Vec<Entry> = groups.into_iter().flat_map(|(title, all)| std::iter::once(self.head(&title, &title)).chain(all)).collect();
         let first = lines.iter().find(|e| !matches!(e.value, Value::Head)).map(|e| e.id).unwrap_or_default();
         if nothing {
             lines.push(self.head("none", &self.t("no-hits")));
         }
+        let lines = self.tried_last(lines, "tries-match");
         let idle = if nothing { "options-no-hits-text" } else { "rules-more-help" };
         let mut page = Page { told: Some(self.told(idle, std::rc::Rc::new([]))), ..page }.with("main", Body::Options(lines.into())).opening("rules-preset").opening("opt:goal").opening("wl-goal").first(first);
         if count > MANY_RULES {
             page = page.with("search", self.search("find-rule", &self.at.free.find, "options-search")).hint(Action::Search, &self.t("search"));
         }
+        let page = if self.is_page_of_four() && !self.is_drawn() && !s.campaign { self.with_tries(page) } else { page };
         self.host_chooses().into_iter().fold(page, |p, why| p.note(&why))
     }
 
@@ -1821,7 +1842,10 @@ impl Menu {
         };
         p = p.with("act", Body::Items(Items::new("free-act", vec![begin])));
         if let Some(s) = &w.setup {
-            p = p.with("rules", Body::Options(self.free_rules(s).into())).opening("rules-preset").opening("opt:goal").opening("wl-goal");
+            if !s.campaign && !self.at.free.showing {
+                p = self.with_tries(p);
+            }
+            p = p.with("rules", Body::Options(self.tried_last(self.free_rules(s), "tries-match").into())).opening("rules-preset").opening("opt:goal").opening("wl-goal");
         }
         if let Some(pick) = self.strength_pick() {
             p = p.with("level", Body::Pick(pick));
@@ -2079,4 +2103,12 @@ pub(crate) enum Where {
     Made(Recipe),
     #[default]
     Nowhere,
+}
+
+/// `Anna (hard)`; what has something in brackets already gets more in there: `Hard (Wusel, bonus)`.
+fn with_more(name: &str, more: &str) -> String {
+    match name.char_indices().last() {
+        Some((at, end @ (')' | '）'))) => format!("{}{}{more}{end}", &name[..at], if end == ')' { ", " } else { "，" }),
+        _ => format!("{name} ({more})"),
+    }
 }

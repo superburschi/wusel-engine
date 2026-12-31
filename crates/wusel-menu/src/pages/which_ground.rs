@@ -1,54 +1,105 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! "Which landscape?": Settlers IV has two sets of ground, and whoever comes to its menu for the first
-//! time chooses what they want to see on every map, among four pictures of the same piece of land. It
-//! is asked once: whoever goes back has the ground each map was made with, and all of it is among the
-//! options ([`OPTION`]). Without the pictures nobody is asked: whoever is faster than they are waits
-//! where they are ([`Menu::waits_for_grounds`]), and if they cannot be made each map stays as it is.
+//! A game is set up: one page that comes once, when somebody opens the menu of a game for the first time. Everything on it
+//! has a good answer already, so one press goes on. What it asks: our menu or the one the game had, for Settlers IV which of
+//! its two grounds one wants to see, among pictures of the same piece of land, and which way the map goes when the mouse pulls
+//! it. Below that one sees how far the program is with what it does by itself meanwhile ([`World::settling`]): a copy of the game
+//! in our own folder, and the finer pictures of Settlers IV. Nothing waits for them, and both can be stopped.
+//!
+//! The grounds are never seen without their pictures: whoever is faster waits where they are ([`Menu::waits_for_grounds`]), and if
+//! they cannot be made that line is left out and each map stays as it is.
 
 use super::shelf::is_strict;
-use crate::{menu::Menu, world::*};
+use crate::{menu::Menu, out::Out, world::*};
 use std::rc::Rc;
+use wusel_input::action::Action;
 use wusel_match::GameId;
 use wusel_ui::{
     node::*,
     page::*,
     screen::Room,
-    theme::Plate,
+    theme::{Plate, Role},
     ui::{Event, Ui, What},
 };
 
 /// The kind of the page.
 pub const KIND: &str = "landscape";
-/// What is asked; its values are the pictures from the left.
+/// The grounds; its values are the pictures from the left.
 const OPTION: &str = "ground_set";
 const WORDS: [&str; 4] = ["landscape-map", "landscape-first", "landscape-new-world", "landscape-snow"];
+/// Which way the map goes: against the mouse, or with it.
+const DRAG: &str = "drag_land";
+/// The keys of the original, or the same in all games.
+const KEYS: &str = "keys";
 
 /// How much wider than high the pictures are.
-const SHAPE: f32 = 1.5;
-const GAP: f32 = 16.0;
-/// What a picture has around it: the edge of its card, and the name below it.
-const EDGE: f32 = 14.0;
-const NAME: f32 = 80.0;
-/// On a card that is not even so wide a name may need another line, and that is so high.
-const NARROW: f32 = 290.0;
-const LINE: f32 = 34.0;
-const NOTE: f32 = 40.0;
-/// What the frames of the looks take from the room at the most.
-const FRAME: f32 = 60.0;
+const SHAPE: f32 = 16.0 / 9.0;
+const GAP: f32 = 12.0;
+
+/// What somebody has chosen on the page and not said yet.
+#[derive(Default)]
+pub struct Settling {
+    /// The menu that the game had.
+    old: bool,
+    ground: i32,
+}
+
+/// One of the things to choose from: a card with its picture.
+struct Choice {
+    id: Id,
+    name: String,
+    pic: Option<wusel_ui::draw::Pic>,
+    on: bool,
+}
+
+/// What the program does meanwhile.
+struct Work {
+    name: String,
+    says: String,
+    part: Option<f32>,
+    stands: String,
+    act: Option<(Id, String)>,
+}
+
+struct View {
+    note: String,
+    looks: (String, Vec<Choice>),
+    grounds: (String, Vec<Choice>),
+    drag: (String, Vec<Choice>, String),
+    work: Vec<Work>,
+    go_on: (Id, String),
+    /// How far our copy of the game is, which the page waits for: what is said beside the button, the part, and the way past it.
+    copy: Option<(String, f32, (Id, String))>,
+    /// Why there is no copy: the game is read from where it is.
+    failed: Option<String>,
+    scrolls: Id,
+}
 
 impl Menu {
-    /// The page that somebody without another aim begins with: the start page, or before it the question.
+    /// The page that somebody without another aim begins with: the start page, or before it this one.
     pub fn opening(&self) -> &'static str {
-        if self.asks_ground() { KIND } else { "start" }
+        match () {
+            _ if self.asks_bought() => "bought",
+            _ if self.settles().is_some() => KIND,
+            _ => "start",
+        }
     }
 
-    fn asks_ground(&self) -> bool {
-        self.world.grounds == Grounds::There && self.world.only.or(self.world.home).is_some_and(|g| self.may_ask_ground(g))
+    /// The game that is to be set up now.
+    fn settles(&self) -> Option<GameId> {
+        let w = &self.world;
+        let asks = |g: &GameId| self.may_settle(*g) || w.grounds == Grounds::There && self.may_ask_ground(*g);
+        w.only.or(w.home).filter(asks)
     }
 
-    /// Nobody has said yet which ground they want to see, and this is Settlers IV. Whoever wants
-    /// everything as it was is not asked.
+    /// Whoever wants everything as it was is not asked.
+    fn may_settle(&self, g: GameId) -> bool {
+        let w = &self.world;
+        let strict = w.presets.get(w.preset).is_some_and(is_strict);
+        w.over.is_none() && w.unsettled.iter().any(|t| t == tag(g)) && w.installed(tag(g)) && !strict
+    }
+
+    /// Nobody has said yet which ground they want to see, and this is Settlers IV.
     fn may_ask_ground(&self, g: GameId) -> bool {
         let w = &self.world;
         let there = w.options.iter().any(|o| o.key == OPTION && o.off.is_none());
@@ -83,61 +134,193 @@ impl Menu {
         }
     }
 
+    /// The page opens: the program begins with what it does by itself for this game.
+    pub(crate) fn begin_settling(&mut self) {
+        self.at.settling = Settling { old: !self.is_drawn() && self.switched("menus_drawn").is_some(), ground: 0 };
+        if let Some(g) = self.settles().filter(|g| self.may_settle(*g)) {
+            self.out(Out::Settling(g));
+        }
+    }
+
     pub(crate) fn landscape(&self) -> Page {
-        let items: Vec<Item> = (0u8..).zip(WORDS).map(|(n, word)| Item { pic: self.pic(Picture::Ground(n)), ..Item::new(self.id(&format!("ground:{n}")), &self.t(word)) }).collect();
-        let first = items.first().map_or(Id::NONE, |i| i.id);
-        let (scrolls, note) = (self.id("landscape-all"), self.t("landscape-later"));
-        let mut p = Page::new(KIND, KIND, &self.t("landscape")).with("people", Body::Own(Rc::new(move |room: &Room| arrange(&items, &note, scrolls, room))));
-        p.first = first;
-        p
+        let g = self.settles().or(self.world.only).or(self.world.home).unwrap_or(GameId::S4);
+        let (now, t) = (&self.at.settling, tag(g));
+        let choice = |id: &str, name: String, pic: Option<Picture>, on: bool| Choice { id: self.id(id), name, pic: pic.and_then(|p| self.pic(p)), on };
+        let has = |key: &str| self.world.options.iter().find(|o| o.key == key && o.off.is_none());
+        let looks = match has("menus_drawn") {
+            Some(_) => vec![
+                choice("settle:ours", self.t("preset-recommended"), Some(Picture::Menu(t.into(), true)), !now.old),
+                // (across its picture lies a ribbon that says it is experimental)
+                choice("settle:old", self.t("original"), Some(Picture::Menu(t.into(), false)), now.old),
+            ],
+            None => Vec::new(),
+        };
+        let asks = self.world.grounds == Grounds::There && self.may_ask_ground(g);
+        let ground = |(n, word): (i32, &str)| choice(&format!("ground:{n}"), self.t(word), Some(Picture::Ground(n as u8)), now.ground == n);
+        let grounds = if asks { (0..).zip(WORDS).map(ground).collect() } else { Vec::new() };
+        let pulls = has(DRAG).map(|o| self.option_value(o) != 0);
+        let drag = |with: bool| choice(if with { "drag:with" } else { "drag:against" }, self.t(if with { "settle-drag-with" } else { "settle-drag-against" }), Some(Picture::Drag(with)), pulls == Some(with));
+        let drags = if pulls.is_some() { vec![drag(false), drag(true)] } else { Vec::new() };
+        let mut work = Vec::new();
+        if let Some(s) = &self.world.settling {
+            let bytes = self.decimal(&format!("{:.1}", s.finer_bytes as f64 / 1e9));
+            work.extend(s.finer.as_ref().map(|f| self.work("finer", f, self.tw("settle-finer-text", &[("size", &bytes)]))));
+        }
+        let copy = self.world.settling.as_ref().and_then(|s| if let Some(Fetch::Coming(part)) = s.copy { Some(part) } else { None });
+        let failed = self.world.settling.as_ref().and_then(|s| if let Some(Fetch::Failed(why)) = &s.copy { Some(why.clone()) } else { None });
+        let name = copy.map_or_else(|| self.t("settle-ok"), |part| self.tw("settle-copying", &[("part", &((part * 100.0) as i32).to_string())]));
+        let view = View {
+            copy: copy.map(|part| (self.t("settle-copy-text"), part, (self.id("settle-past"), self.t("settle-past")))),
+            failed: failed.map(|why| self.tw("settle-copy-failed", &[("why", &why)])),
+            note: self.t("settle-note"),
+            looks: (self.t("settle-look"), looks),
+            grounds: (self.t("landscape"), grounds),
+            drag: (self.t("settle-drag"), drags, self.t(if pulls == Some(true) { "settle-drag-with-text" } else { "settle-drag-against-text" })),
+            work,
+            go_on: (self.id("settle-ok"), name),
+            scrolls: self.id("landscape-all"),
+        };
+        let title = self.tw("settle", &[("game", &self.t(&format!("game-{t}")))]);
+        let mut p = Page::new(KIND, KIND, &title).with("people", Body::Own(Rc::new(move |room: &Room| arrange(&view, room))));
+        p.first = self.id("settle-ok");
+        p.hint(Action::Confirm, &self.t("hint-choose"))
+    }
+
+    /// A line about what goes on meanwhile.
+    fn work(&self, what: &str, f: &Fetch, says: String) -> Work {
+        let line = |part: Option<f32>, stands: String, act: Option<&str>| Work {
+            name: self.t(&format!("settle-{what}")),
+            says: says.clone(),
+            part,
+            stands,
+            act: act.map(|a| (self.id(&format!("settle-{a}:{what}")), self.t(&format!("settle-{a}")))),
+        };
+        match f {
+            Fetch::Away => line(None, String::new(), Some("load")),
+            Fetch::Coming(part) => line(Some(*part), format!("{} %", (part * 100.0) as i32), Some("stop")),
+            Fetch::Here => line(None, self.t("settle-there"), None),
+            Fetch::Failed(why) => Work { says: why.clone(), ..line(None, String::new(), Some("load")) },
+        }
     }
 
     pub(crate) fn on_landscape(&mut self, ui: &mut Ui, e: &Event, name: &str) {
-        let Some(n) = name.strip_prefix("ground:").filter(|_| e.what == What::Press) else { return };
-        self.take_ground(ui, n.parse().unwrap_or(0));
+        if e.what != What::Press {
+            return;
+        }
+        match name.split_once(':') {
+            None if name == "settle-ok" || name == "settle-past" => return self.settled(ui),
+            Some(("settle", which)) => self.at.settling.old = which == "old",
+            Some(("ground", n)) => self.at.settling.ground = n.parse().unwrap_or(0),
+            Some(("drag", way)) => self.set_option(ui, DRAG, (way == "with").into()),
+            Some((way @ ("settle-load" | "settle-stop"), what)) => self.out(Out::Fetch { finer: what == "finer", on: way == "settle-load" }),
+            _ => return,
+        }
+        self.refresh(ui);
     }
 
-    /// The answer; it is kept also if it is the usual one, so nobody is asked again.
-    pub(crate) fn take_ground(&mut self, ui: &mut Ui, n: i32) {
-        self.world.ground_is_open = false;
-        self.set_option(ui, OPTION, n);
+    /// How the program is with what it does meanwhile, or nothing of that any more.
+    pub fn settling(&mut self, ui: &mut Ui, now: Option<Settles>) {
+        if self.world.settling != now {
+            self.world.settling = now;
+            if self.page() == KIND {
+                self.refresh(ui);
+            }
+        }
+    }
+
+    /// The answers; they are kept also if they are the usual ones, so nobody is asked again.
+    pub(crate) fn settled(&mut self, ui: &mut Ui) {
+        let Some(g) = self.settles() else { return self.open(ui, "start") };
+        let Settling { old, ground } = std::mem::take(&mut self.at.settling);
+        if self.world.grounds == Grounds::There && self.may_ask_ground(g) {
+            self.world.ground_is_open = false;
+            self.set_option(ui, OPTION, ground);
+        }
+        if self.may_settle(g) {
+            self.world.unsettled.retain(|t| t != tag(g));
+            // (who takes the old menu wants the keys of that game, too)
+            for (key, value) in [("menus_drawn", i32::from(!old)), (KEYS, i32::from(!old))] {
+                if self.world.options.iter().any(|o| o.key == key && self.option_value(o) != value) {
+                    self.set_option(ui, key, value);
+                }
+            }
+            self.out(Out::Settled(g));
+            // (the film the game begins with, once; later it is among the help)
+            if self.world.games.iter().any(|x| x.tag == tag(g) && x.intro) {
+                self.out(Out::Intro(g));
+            }
+        }
         self.open(ui, "start");
     }
 }
 
-/// The pictures beside each other, or two by two where they are much larger like that; the first one is
-/// chosen until somebody takes another.
-fn arrange(items: &[Item], later: &str, scrolls: Id, room: &Room) -> Node {
-    // (the frame a look has around this is part of the room)
-    let across = room.w - FRAME;
-    let size = |columns: usize| {
-        let lines = items.len().div_ceil(columns) as f32;
-        let wide = (across + GAP) / columns as f32 - GAP - 2.0 * EDGE;
-        let fits = |name: f32| wide.min(((room.h - NOTE) / lines - GAP - name - 2.0 * EDGE) * SHAPE);
-        let (words, name) = if fits(NAME) < NARROW { (3, NAME + LINE) } else { (2, NAME) };
-        (fits(name), columns, lines, words, name)
-    };
-    let (beside, square) = (size(items.len().max(1)), size(2));
-    let (wide, columns, lines, words, name_high) = if square.0 > beside.0 * 1.3 { square } else { beside };
-    // (something is to be seen of them in every window: then they are moved)
-    let wide = wide.clamp(130.0, 620.0);
-    let high = wide / SHAPE;
-    let card = |(n, i): (usize, &Item)| {
-        let pic = match i.pic {
-            Some(p) => picture(p, 100.0, high).wide(),
-            None => space().height(Len::Units(high)),
+/// What belongs together, with its name above it.
+fn group(name: &str, cards: Vec<Node>) -> Node {
+    column(vec![label(name), row(cards).gap(GAP).align(Align::Start, Align::Stretch)]).gap(4.0).width(Len::Fit)
+}
+
+fn arrange(v: &View, room: &Room) -> Node {
+    let low = room.h < 700.0;
+    // (six cards beside each other in Settlers IV, and all others are as large)
+    let wide = ((room.w - 150.0) / 6.0).clamp(150.0, if low { 190.0 } else { 236.0 });
+    let high = (wide / SHAPE).round();
+    let card = |c: &Choice| {
+        let pic = match c.pic {
+            Some(p) => {
+                let mut n = picture(p, wide, high);
+                if let Kind::Picture { fit, .. } = &mut n.kind {
+                    *fit = Fit::Cover;
+                }
+                n
+            }
+            None => space().width(Len::Units(wide)).height(Len::Units(high)),
         };
-        let name = label(&i.name).lines(words).centered();
-        // (a tick, too: not every look gives a card that is chosen another frame)
-        let name = if n == 0 { row(vec![sign(Sign::Check, 26.0), name]).gap(8.0).align(Align::Center, Align::Center) } else { name.wide() };
-        let name = column(vec![name]).align(Align::Stretch, Align::Center).least(0.0, name_high - 8.0);
-        let mut card = press(i.id, column(vec![pic, name]).gap(8.0)).plate(Plate::Card).chosen(n == 0);
-        card.first = n == 0;
-        card
+        let mut name = vec![label(&c.name).role(Role::Note).lines(1).centered()];
+        if c.on {
+            name.insert(0, sign(Sign::Check, 20.0));
+        }
+        let name = row(name).gap(6.0).align(Align::Center, Align::Center).wide();
+        press(c.id, column(vec![pic, name]).gap(4.0)).plate(Plate::Card).pad(6.0, 5.0).chosen(c.on)
     };
-    let cards = grid(100.0, columns, items.iter().enumerate().map(card).collect()).gap(GAP);
-    let cards = cards.most(columns as f32 * (wide + 2.0 * EDGE + GAP) - GAP, 0.0).wide().own(Align::Center);
-    let all = column(vec![cards, note(later).lines(2).centered().wide()]).gap(GAP);
-    let needed = lines * (high + name_high + 2.0 * EDGE + GAP) + NOTE;
-    if needed > room.h + 1.0 { scroll(scrolls, all).fill() } else { column(vec![all]).align(Align::Stretch, Align::Center).fill() }
+    let cards = |all: &[Choice]| all.iter().map(card).collect::<Vec<Node>>();
+    let mut first = Vec::new();
+    for (name, all) in [&v.looks, &v.grounds] {
+        if !all.is_empty() {
+            first.push(group(name, cards(all)));
+        }
+    }
+    let mut kids = vec![note(&v.note).lines(2).wide()];
+    if !first.is_empty() {
+        kids.push(turning(first).gap(30.0).align(Align::Start, Align::Start).wide());
+    }
+    // (a finger always pulls the map along)
+    if !v.drag.1.is_empty() && !room.touch {
+        let says = text(&v.drag.2).lines(3).width(Len::Units(330.0)).own(Align::Center);
+        kids.push(turning(vec![group(&v.drag.0, cards(&v.drag.1)), says]).gap(24.0).wide());
+    }
+    for w in &v.work {
+        let mut line = vec![label(&w.name).width(Len::Units(190.0)), note(&w.says).lines(2).wide()];
+        line.extend(w.part.map(|p| progress(p).width(Len::Units(240.0))));
+        if !w.stands.is_empty() {
+            line.push(label(&w.stands).lines(1).least(60.0, 0.0));
+        }
+        line.extend(w.act.as_ref().map(|(id, name)| button(*id, name)));
+        kids.push(row(line).gap(16.0).align(Align::Center, Align::Center).plate(Plate::Row).wide());
+    }
+    let name = label(&v.go_on.1).role(Role::Head).lines(1).centered().wide();
+    let mut below = vec![space().wide()];
+    let go_on = match &v.copy {
+        // (the button is the bar: one place to look at, and it becomes the way on)
+        Some((says, part, (past, word))) => {
+            below = vec![note(says).lines(2).wide(), button(*past, word)];
+            press(v.go_on.0, column(vec![name.times(0.8), progress(*part).wide()]).gap(4.0).align(Align::Stretch, Align::Center)).off(true)
+        }
+        None => press(v.go_on.0, row(vec![name])),
+    };
+    if let Some(why) = &v.failed {
+        below = vec![note(why).lines(2).tone(Tone::Warn).wide()];
+    }
+    below.push(go_on.plate(Plate::Main).width(Len::Units(if low { 360.0 } else { 430.0 })).height(Len::Units(68.0)).first());
+    let all = scroll(v.scrolls, column(kids).gap(if low { 8.0 } else { 14.0 }));
+    column(vec![all, row(below).gap(18.0).align(Align::Center, Align::Center)]).gap(10.0).fill()
 }

@@ -212,9 +212,10 @@ pub fn can_want(btype: u16) -> bool {
 impl PlayerAi {
     /// It does something about it when it is stuck: brings what it has begun to an end, gives
     /// up a building for the goods in it, looks for land all around. The original's computer
-    /// players then stand still for the rest of the match.
+    /// players then stand still for the rest of the match. (The hard one of a free match is ours, whatever the rules say of the
+    /// others: `Tweaks::sturdy_computers`.)
     pub(super) fn sturdy(&self, g: &Game) -> bool {
-        self.steer.is_some() || g.tweaks.sturdy_computers && !self.classic
+        self.steer.is_some() || !self.classic && (g.tweaks.sturdy_computers || self.level > 2 && !g.script.setup.campaign)
     }
 
     /// A lever's value, `None` without steering.
@@ -240,7 +241,13 @@ impl PlayerAi {
     /// It is one of the three levels of a free match, not steered by somebody but for what it builds, and
     /// not in a mission, which is made for the original's.
     pub(super) fn has_ways_of_its_own(&self, g: &Game) -> bool {
-        !self.is_led() && self.sturdy(g) && !g.script.setup.campaign
+        !self.is_led() && self.sturdy(g) && !g.script.setup.campaign && !self.is_original()
+    }
+
+    /// The easy and the middle one of the three levels: they play as the original's easy and normal one do, but they do not get
+    /// stuck. (One that builds by a plan is as good at its level as it can be with it.)
+    pub(super) fn is_original(&self) -> bool {
+        self.level < 3 && self.steer.is_none()
     }
 
     /// Somebody else says how it plays, not only what it builds.

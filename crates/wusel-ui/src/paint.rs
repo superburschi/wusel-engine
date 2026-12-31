@@ -49,6 +49,32 @@ pub struct Typed {
     pub board: bool,
     /// The next letter takes the place of all.
     pub marked: bool,
+    /// From this letter to the caret, or from there to this one, the text is marked.
+    pub from: usize,
+    /// Somebody has a controller: the field has a sign for the keyboard on the screen.
+    pub sign: bool,
+    /// How far the text was moved when it was painted last (`Written::moved`).
+    pub moved: f32,
+}
+
+/// A line of a field somebody types in: where each of its letters begins, and where the last one ends.
+#[derive(Clone, Debug)]
+pub struct Written {
+    pub id: Id,
+    /// The number of its first letter in the text.
+    pub first: usize,
+    pub at: Rect,
+    pub begins: Vec<f32>,
+    /// How far the text is moved so that the caret is seen: pixels in a line, lines where there are many.
+    pub moved: f32,
+}
+
+impl Written {
+    /// The letter somebody points at: before it, or behind it if they are closer to its end.
+    pub fn letter(&self, x: f32) -> usize {
+        let near = |a: &f32, b: &f32| (a - x).abs().total_cmp(&(b - x).abs());
+        self.first + self.begins.iter().enumerate().min_by(|a, b| near(a.1, b.1)).map_or(0, |b| b.0)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -131,6 +157,8 @@ pub struct Painter<'a> {
     pub texts: Vec<Painted>,
     /// What has a ring around it, for tests.
     pub ringed: Vec<Rect>,
+    /// Where the letters of fields are that somebody types in, to point at them.
+    pub written: Vec<Written>,
 }
 
 /// How somebody hears more than the help says (`Page::told`).
@@ -188,6 +216,7 @@ impl<'a> Painter<'a> {
             dt: 0.0,
             calm: true,
             again: false,
+            written: Vec::new(),
             typing: false,
             help: "".into(),
             asks: Asks::Nothing,
@@ -400,7 +429,22 @@ impl<'a> Painter<'a> {
         }
         let line = if l.line > 0.0 { (l.line * m.k).round().max(1.0) } else { 0.0 };
         self.out.shape(Shape { at: body, fill: l.fill, fill2: l.fill2, radius, line, line_color: l.line_color, ..Shape::default() });
+        if l.stripe[3] > 0 {
+            self.stripes(body.grow(-line), l.stripe);
+        }
         l
+    }
+
+    /// Slanting stripes, as wide as what is between them.
+    fn stripes(&mut self, at: Rect, color: Color) {
+        let wide = self.m.px(18.0).max(4.0);
+        self.out.clip(at);
+        let mut x = at.x - at.h;
+        while x < at.right() {
+            self.out.line((x - wide, at.bottom() + wide), (x + at.h + wide, at.y - wide), wide / std::f32::consts::SQRT_2, color);
+            x += wide * 2.0;
+        }
+        self.out.pop();
     }
 
     /// The marks of everybody who is at the same thing.
@@ -1247,9 +1291,13 @@ impl<'a> Painter<'a> {
             let at = place((x, if c.filled { (high + low(n)) / 2.0 } else { high }));
             ends.push((at.1, at, s));
         }
+        // (where the longest curve ends, also when there is time left at the right of it)
+        let right = ends.iter().map(|e| e.1.0).fold(area.x, f32::max);
         ends.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let apart = (f.step / f.columns as f32).min(area.h / ends.len().saturating_sub(1).max(1) as f32);
-        let mut least = f32::NEG_INFINITY;
+        // (the words of the marks stand right above the field: no disc on them)
+        let top = if c.marks.is_empty() { area.y } else { area.y + (d / 2.0).min(area.h / 2.0) };
+        let apart = (f.step / f.columns as f32).min((area.bottom() - top) / ends.len().saturating_sub(1).max(1) as f32);
+        let mut least = top;
         for e in &mut ends {
             e.0 = e.0.max(least);
             least = e.0 + apart;
@@ -1258,7 +1306,7 @@ impl<'a> Painter<'a> {
         for (i, (y, end, c)) in ends.iter().enumerate().rev() {
             let y = y.min(most);
             most = y - apart;
-            let x = area.right() + d * parts::CHART_GAP + (i % f.columns) as f32 * f.step;
+            let x = right + d * parts::CHART_GAP + (i % f.columns) as f32 * f.step;
             if !free_of(&Rect::new(x, y - d / 2.0, d + f.names, d)) {
                 continue;
             }
@@ -1579,12 +1627,23 @@ impl<'a> Painter<'a> {
                 if *tabs && n == 0 && w > 1.8 * m.hint {
                     continue;
                 }
-                let k = (m.hint / w).min(1.0);
+                // (on a tab it has what its name leaves)
+                let mut beside = |from: usize, to: usize, name: &str| {
+                    let wide = it.parts.get(to).zip(it.parts.get(from)).map_or(f32::INFINITY, |(b, a)| b - a);
+                    (wide - self.fonts.width(name, false, &m.styles[Role::Label as usize])) / 2.0 - m.px(8.0)
+                };
+                let last = names.len().saturating_sub(1);
+                let room = match (n, it.edge) {
+                    (_, false) => m.hint,
+                    (0, _) => beside(0, 1, names.first().map_or("", |n| n)),
+                    _ => beside(last, last + 1, names.last().map_or("", |n| n)),
+                };
+                let k = (m.hint.min(room.max(0.5 * m.hint)) / w).min(1.0);
                 let x = match (n, it.edge) {
                     // (both behind the tabs, one after the other)
                     (_, false) => body.right() + m.px(10.0) + pictures.len() as f32 * crate::tree::hint_room(m),
-                    (0, _) => body.x + m.px(8.0),
-                    _ => body.right() - m.px(8.0) - w * k,
+                    (0, _) => body.x + m.px(8.0).min((room - w * k).max(0.0) + m.px(4.0)),
+                    _ => body.right() - m.px(8.0).min((room - w * k).max(0.0) + m.px(4.0)) - w * k,
                 };
                 pictures.push((pic, x, w * k, h * k));
             }
@@ -1615,7 +1674,8 @@ impl<'a> Painter<'a> {
                 }
                 let pad = m.px(8.0);
                 self.made = self.made_of(Role::Label, self.th.letters_named(&l.letters));
-                self.words(name, Role::Label, r.inset(Sides::of(pad, 0.0)), 0.5, l.ink, 1);
+                let ink = if n != *at && n < 16 && it.node.shut & 1 << n != 0 { faded(l.ink, 0.45) } else { l.ink };
+                self.words(name, Role::Label, r.inset(Sides::of(pad, 0.0)), 0.5, ink, 1);
                 self.made = None;
             }
             for (pic, x, w, h) in over {
@@ -1710,14 +1770,14 @@ impl<'a> Painter<'a> {
                 at.h = laid.h.min(at.h);
                 return self.show(hint, &laid, at, 0.0, l.note, Role::Body, None);
             }
-            if typed.as_ref().is_some_and(|x| !x.board) {
+            if typed.as_ref().is_some_and(|x| x.sign) {
                 let r = parts::board(it, m).shift(inner.x - it.inner().x, inner.y - it.inner().y);
                 let d = m.px(36.0);
                 self.sign(Sign::Keyboard, r.anchor(d, d, 0.5, 0.5), l.note);
                 at.w = (r.x - at.x).max(0.0);
             }
-            let (text, caret) = typed.map_or((text.clone(), None), |x| (Rc::from(&*x.text), Some(x.caret)));
-            return self.many_lines(&text, caret, at, most, l.ink);
+            let (text, caret) = typed.map_or((text.clone(), None), |x| (Rc::from(&*x.text), Some((x.from, x.caret, x.moved))));
+            return self.many_lines(&text, (it.node.id, caret), at, most, l.ink);
         }
         let Some(x) = typed else {
             let empty = text.is_empty();
@@ -1732,7 +1792,7 @@ impl<'a> Painter<'a> {
             let laid = self.fonts.lay(&s, false, style, at.w, 1);
             return self.show(&s, &laid, at, mid, c, role, None);
         };
-        if !x.board {
+        if x.sign {
             let r = parts::board(it, m).shift(inner.x - it.inner().x, inner.y - it.inner().y);
             let d = m.px(36.0);
             self.sign(Sign::Keyboard, r.anchor(d, d, 0.5, 0.5), l.note);
@@ -1743,7 +1803,7 @@ impl<'a> Painter<'a> {
             let free = (at.w - m.px(10.0) - self.fonts.width(&text, false, &m.styles[Role::Body as usize])).max(0.0);
             at = at.inset(Sides { left: (free * mid).round(), ..Sides::default() });
         }
-        self.typing_in(&text, x.caret, at, l.ink);
+        self.typing_in(&text, (x.from, x.caret, x.moved), at, l.ink, it.node.id);
     }
 
     /// A number while somebody types it.
@@ -1756,7 +1816,7 @@ impl<'a> Painter<'a> {
             let mark = Rect { w: (w + m.px(4.0)).min(at.w), ..at.anchor(at.w, m.px(36.0), 0.0, 0.5) };
             self.out.fill(mark, m.px(4.0), faded(self.th.accent, 0.5));
         }
-        self.typing_in(&x.text, x.caret, at, l.ink);
+        self.typing_in(&x.text, (x.caret, x.caret, 0.0), at, l.ink, Id::NONE);
     }
 
     /// As much of a text as there is room for, and "…".
@@ -1776,21 +1836,27 @@ impl<'a> Painter<'a> {
     }
 
     /// Text in as many lines as it needs, of which `most` are seen: with a caret those around it,
-    /// else the first ones.
-    fn many_lines(&mut self, text: &str, caret: Option<usize>, at: Rect, most: usize, ink: Color) {
+    /// else the first ones, and what is marked from there to the other number. They stay where they were as long as the caret
+    /// is seen there.
+    fn many_lines(&mut self, text: &str, (id, typed): (Id, Option<(usize, usize, f32)>), at: Rect, most: usize, ink: Color) {
+        let caret = typed.map(|t| t.1);
         let m = self.m;
         let s = m.styles[Role::Body as usize];
         let s = crate::text::Style { min: s.size, ..s };
         let lines = self.fonts.wrap(text, &s, at.w - m.px(6.0));
         let step = s.size * s.line;
         let here = caret.map(|c| lines.iter().rposition(|l| l.0 <= c).unwrap_or(0));
-        let from = here.map_or(0, |h| (h + 1).saturating_sub(most));
+        let moved = typed.map_or(0, |t| t.2 as usize).min(lines.len().saturating_sub(most));
+        let from = here.map_or(0, |h| moved.clamp((h + 1).saturating_sub(most), h));
         self.out.clip(at);
         for (n, (first, line)) in lines.iter().enumerate().skip(from).take(most) {
             let row = Rect { y: at.y + (n - from) as f32 * step, h: step, ..at };
             // (the rest is there as soon as somebody writes on)
             let cut = caret.is_none() && n + 1 == from + most && lines.len() > n + 1;
             let line: Rc<str> = if cut { format!("{}…", line.trim_end()).into() } else { line.as_str().into() };
+            if let Some((a, b, _)) = typed {
+                self.write(id, (*first, &line), (a, b, from as f32), row, &s);
+            }
             let laid = self.fonts.lay(&line, false, &s, f32::INFINITY, 1);
             self.lay_down(&laid, Rect { w: laid.w, ..row }, 0.0, 0.5, ink, Role::Body);
             if let Some(c) = caret.filter(|_| here == Some(n) && (self.calm || self.now.rem_euclid(1.0) < 0.6)) {
@@ -1804,8 +1870,22 @@ impl<'a> Painter<'a> {
         self.again |= caret.is_some() && !self.calm;
     }
 
-    /// Text with a caret, moved so that the caret is seen.
-    pub fn typing_in(&mut self, text: &str, caret: usize, at: Rect, ink: Color) {
+    /// Notes where the letters of a line are, and puts a mark under those between both numbers. `at`: from where its text begins.
+    fn write(&mut self, id: Id, (first, line): (usize, &str), (a, b, moved): (usize, usize, f32), at: Rect, s: &crate::text::Style) {
+        let ends: Vec<usize> = line.char_indices().map(|c| c.0).chain([line.len()]).collect();
+        let begins: Vec<f32> = ends.iter().map(|n| at.x + self.fonts.width(&line[..*n], false, s)).collect();
+        let place = |n: usize| begins[n.clamp(first, first + begins.len() - 1) - first];
+        let (from, to) = (place(a.min(b)), place(a.max(b)));
+        if to > from {
+            let h = (s.size * 1.3).round();
+            self.out.fill(Rect::new(from, at.y + (at.h - h) / 2.0, to - from, h).snapped(), self.m.px(3.0), faded(self.th.accent, 0.5));
+        }
+        self.written.push(Written { id, first, at, begins, moved });
+    }
+
+    /// Text with a caret, moved so that the caret is seen, and what is marked from there to the other number. It stays where it
+    /// was as long as the caret is seen there: else it would run away under the pointer of whoever marks a part.
+    pub fn typing_in(&mut self, text: &str, (from, caret, moved): (usize, usize, f32), at: Rect, ink: Color, id: Id) {
         let m = self.m;
         let s = m.styles[Role::Body as usize];
         let s = crate::text::Style { min: s.size, ..s };
@@ -1814,8 +1894,10 @@ impl<'a> Painter<'a> {
         let x = self.fonts.width(&head, false, &s);
         let laid = self.fonts.lay(&Rc::from(text), false, &s, f32::INFINITY, 1);
         let thick = m.px(3.0).max(2.0);
-        let dx = (x + thick + m.px(6.0) - at.w).max(0.0);
+        let room = thick + m.px(6.0) - at.w;
+        let dx = moved.min(laid.w + room).clamp((x + room).max(0.0), x.max(x + room).max(0.0));
         self.out.clip(at);
+        self.write(id, (0, text), (from, caret, dx), Rect { x: at.x - dx, ..at }, &s);
         self.lay_down(&laid, Rect { x: at.x - dx, w: laid.w, ..at }, 0.0, 0.5, ink, Role::Body);
         if self.calm || self.now.rem_euclid(1.0) < 0.6 {
             let h = (s.size * 1.15).round();

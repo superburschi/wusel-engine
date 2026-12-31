@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A computer player of Settlers IV begins with more than a person, unless the host turns that off
-//! for its place: then it has exactly what a person has there. Skipped without the game's files.
+//! A computer player of Settlers IV begins like a person, but for those that play as in the original: they have more. The
+//! host can turn that on and off for each place. Skipped without the game's files.
 
 use crate::gifts::wealth;
 use std::sync::Arc;
@@ -71,7 +71,8 @@ fn without_it_a_computer_player_begins_like_a_person() {
                 assert!(s.set_computer(2, Some(Computer::new(ai::S4_OWN, level))), "{name}");
                 // (the tribe stays that of the place)
                 s.places[1].tribe = Some(tribe);
-                assert_eq!(s.has_start_goods(2), Some(true), "{name}: usual");
+                assert_eq!(s.has_start_goods(2), Some(level < 3), "{name}: usual");
+                assert!(s.set_start_goods(2, true));
                 let usual = s.begin(&map, None, &book, 5).unwrap();
                 assert!(matches!(usual.s4().unwrap().script.setup.slots[1].kind, 2 | 3), "{name}");
                 assert!(s.set_start_goods(2, false) && s.has_start_goods(2) == Some(false), "{name}");
@@ -107,8 +108,11 @@ fn it_belongs_to_the_match() {
         }
         assert_eq!(m.state_hash(), there.state_hash(), "{on}");
     }
-    // another level leaves it, and so does the next match; a person has nothing to choose
+    // one of the original's begins as those do, and another of them leaves what the host has chosen; so does the next match
     s.set_computer(2, Some(Computer::new(ai::S4_OWN, 1)));
+    assert_eq!(s.has_start_goods(2), Some(true));
+    assert!(s.set_start_goods(2, false));
+    s.set_computer(2, Some(Computer::new(ai::S4_OWN, 2)));
     assert_eq!(s.has_start_goods(2), Some(false));
     let mut next = Setup::for_map(&map, "Test", "Host", files::installed()).unwrap();
     next.arrange_like(&s, s.options.clone());
@@ -117,6 +121,37 @@ fn it_belongs_to_the_match() {
     assert!(s.has_start_goods(2).is_none() && !s.set_start_goods(2, true));
     s.set_computer(2, Some(Computer::new(ai::S4_CLASSIC, 1)));
     assert_eq!(s.has_start_goods(2), Some(true), "another one begins as usual");
+}
+
+/// Only those that play as in the original begin with more: easy, normal and the classic one, whatever the rules say of the
+/// improved ones. What the host has chosen stays.
+#[test]
+fn only_the_original_ones_have_them() {
+    let Some((map, mut s, _)) = begun() else { return };
+    let improved = |on: i32| vec![("sturdy_computers".to_string(), on)];
+    for level in 1..=3 {
+        for on in [1, 0] {
+            s.set_computer(2, None);
+            s.set_options(improved(on));
+            s.set_computer(2, Some(Computer::new(ai::S4_OWN, level)));
+            assert_eq!(s.has_start_goods(2), Some(level < 3), "{level}, improved {on}");
+        }
+    }
+    // the next match with other rules
+    let mut next = Setup::for_map(&map, "Test", "Host", files::installed()).unwrap();
+    next.arrange_like(&s, improved(1));
+    assert_eq!(next.has_start_goods(2), Some(false));
+    // all at once
+    s.set_computer(2, None);
+    s.fill(&Computer::new(ai::S4_OWN, 3));
+    assert!(s.computer_places().iter().all(|n| s.has_start_goods(*n) == Some(false)));
+    s.set_computers(&Computer::new(ai::S4_CLASSIC, 1));
+    assert!(s.computer_places().iter().all(|n| s.has_start_goods(*n) == Some(true)));
+    // the host wants it so, whatever the rules are
+    s.set_computers(&Computer::new(ai::S4_OWN, 3));
+    assert!(s.set_start_goods(2, true));
+    s.set_options([improved(1), vec![("make_way".to_string(), 1)]].concat());
+    assert_eq!(s.has_start_goods(2), Some(true), "the host has chosen it");
 }
 
 /// A setup from before says nothing about it: then everything is as it was.
@@ -129,7 +164,9 @@ fn an_older_setup_has_them() {
         assert!(p.as_object_mut().unwrap().remove("plain_start").is_some());
     }
     let old: Setup = serde_json::from_value(old).unwrap();
-    assert_eq!((old.has_start_goods(2), &old), (Some(true), &s));
+    assert_eq!(old.has_start_goods(2), Some(true));
+    assert!(s.set_start_goods(2, true));
+    assert_eq!(old, s);
     let hash = |s: &Setup| s.begin(&map, None, &book, 5).unwrap().state_hash();
     assert_eq!(hash(&old), hash(&s));
 }

@@ -511,7 +511,7 @@ fn the_statistics_over_a_match_fit() {
         for (language, ended, course, text) in [("en", false, false, ""), ("de", true, false, ""), ("ru", true, true, ""), ("fr", false, true, ""), ("de", true, false, "Our people have won."), ("ru", true, true, said.as_str())] {
             let mut world = sample::full();
             world.over = Some(wusel_match::GameId::S4);
-            world.window = Window { spot: Some((1.0, 0.0)), always: Some(true) };
+            world.window = Window { spot: Some((1.0, 0.0)), always: Some(true), ..Window::default() };
             if let Some(r) = &mut world.result {
                 (r.won, r.running, r.secret, r.rewatch) = (ended.then_some(false), !ended, !ended, ended);
                 r.text = text.into();
@@ -599,7 +599,7 @@ fn nothing_moves_for_who_reads_a_curve() {
         d.say("view", What::Choose(1));
         d.wait(1.0);
         let before = d.ui.rect(id("moment"));
-        d.say("moment", What::Point { at: (0.5, 0.5), grip: Grip::Over });
+        d.say("moment", What::Point { at: (0.37, 0.5), grip: Grip::Over });
         d.wait(0.5);
         let (mut out, after) = (d.ui.problems(), d.ui.rect(id("moment")));
         if before.is_none() || before != after {

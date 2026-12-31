@@ -202,7 +202,7 @@ fn nothing_is_cut_with_a_hundred_players() {
 fn the_numbers_of_a_moment_are_whole() {
     let look = |d: &mut Desk| {
         d.show("result");
-        for (name, what) in [("view", What::Choose(1)), ("moment", What::Point { at: (0.1, 0.5), grip: Grip::Over })] {
+        for (name, what) in [("view", What::Choose(1)), ("moment", What::Point { at: (0.075, 0.5), grip: Grip::Over })] {
             let page = d.ui.page();
             d.menu.event(&mut d.ui, &Event { seat: 0, page, id: id(name), index: 0, what });
             d.wait(0.5);
@@ -279,12 +279,10 @@ fn the_setup_is_seen_whole() {
     all.extend([("window", window(1140.0, 760.0, 1.0)), ("window on 1024", window(962.0, 660.0, 1.0)), ("window 125 %", window(1140.0, 743.0, 1.25))]);
     all.extend([("window 200 %", window(902.0, 464.0, 2.0)), ("window 200 % of uhd", window(1140.0, 760.0, 2.0)), ("window 200 % of 1024", window(481.0, 330.0, 2.0))]);
     type Is = (&'static str, &'static str, &'static str, fn(&mut Installing));
-    let states: [Is; 13] = [
-        ("what comes along", "setup-ok", "setup-ok", sample::comes_along),
-        ("games", "", "setup-ok", |s| s.games.now = Some(("s3".into(), 0.4))),
-        ("done, with games", "", "setup-play", |s| {
+    let states: [Is; 12] = [
+        ("what comes along", "setup-more", "setup-ok", sample::comes_along),
+        ("done, afresh", "", "setup-play", |s| {
             sample::comes_along(s);
-            s.games.rows.iter_mut().for_each(|r| (r.on, r.done) = (true, true));
             (s.done, s.aside) = (Some(Settled::There), Some(r"C:\Users\Anna\AppData\Roaming\wusel-engine-old-2026-12-26".into()));
         }),
         ("new", "", "setup-ok", |_| {}),

@@ -425,15 +425,36 @@ fn manuals_of_3(used: &Path, other: &Path, out: &mut Vec<Files>) {
 /// Films, spoken briefings, recorded music and manuals that a copy of ours lacks and the game it was made from has: up to
 /// 0.5.5022 they were left out. Nothing else of it: whoever has a copy may change the game as they like.
 pub fn left_out(game: GameId, copy: &Path, from: &Path) -> Vec<Files> {
+    absent(copy, from, crate::copies::beside(game, from))
+}
+
+/// The player's own maps that have come into the game since a copy of ours was made from it: whoever deletes the game later
+/// still has them.
+pub fn own_maps(game: GameId, copy: &Path, from: &Path) -> Vec<Files> {
+    let places = map_folders(game).iter().filter(|f| f.1).filter_map(|f| at(from, f.0)?.strip_prefix(from).ok().map(Path::to_path_buf));
+    absent(copy, from, places.collect())
+}
+
+/// Whether this file of a game or a copy is one of the maps that players make.
+pub fn is_own_map(game: GameId, path: &Path) -> bool {
+    let is_in = |place: &str| {
+        let mut names = path.iter();
+        place.split('/').all(|p| names.next().is_some_and(|n| n.eq_ignore_ascii_case(p))) && names.next().is_some()
+    };
+    map_folders(game).iter().any(|f| f.1 && is_in(f.0))
+}
+
+/// Of these files and folders in `from`, what this copy lacks.
+pub fn absent(copy: &Path, from: &Path, mut places: Vec<PathBuf>) -> Vec<Files> {
     let mut out: Vec<Files> = Vec::new();
-    let mut places = crate::copies::beside(game, from);
     while let Some(place) = places.pop() {
         let full = from.join(&place);
         if full.is_dir() {
             places.extend(names_in(&full).into_iter().map(|n| place.join(n)));
             continue;
         }
-        let there = place.to_str().is_some_and(|p| at(copy, &p.replace('\\', "/")).is_some());
+        // (a name may be no text, or have a `\` in it, where the system allows that)
+        let there = copy.join(crate::copies::as_written(copy, &place)).exists();
         let (Some(to), Some(name)) = (place.parent(), place.file_name()) else { continue };
         if there || !full.is_file() {
             continue;

@@ -131,7 +131,7 @@ fn a_plain_first_page_stands_as_in_the_menu_of_iv() {
 /// game was. Else another button is under the pointer than the one somebody meant to press.
 #[test]
 fn entries_stay_where_they_are() {
-    const FIRST: [&str; 8] = ["tutorial", "single", "online", "saves", "editor", "options", "games", "quit"];
+    const FIRST: [&str; 9] = ["tutorial", "single", "online", "saves", "editor", "options", "games", "quit", "which-version"];
     let worlds = [("full", sample::original as fn(GameId) -> World), ("new", |g| World { last: None, saves: Vec::new(), ..sample::original(g) })];
     let wrong = every_size(|size, screen| {
         let mut out = Vec::new();
@@ -145,12 +145,16 @@ fn entries_stay_where_they_are() {
                     let along = match entry {
                         "games" | "back" => (a.x - b.x).abs(),
                         "quit" => (a.right() - b.right()).abs(),
-                        _ => (a.x - b.x).abs().max((a.w - b.w).abs()),
+                        // (a list that is longer than its room has a bar beside it)
+                        _ => (a.x - b.x).abs().max((a.w - b.w).abs() - 50.0),
                     };
                     along.max((a.y - b.y).abs()) > 1.5
                 };
                 d.show("start");
-                for (known, entry) in known.iter_mut().zip(FIRST) {
+                // (where there is no room beside them the last match is one more entry above the quiet ones, in a game that has one)
+                let more = d.ui.rect(id("continue")).zip(d.ui.rect(id("options"))).is_some_and(|(c, o)| c.x < o.right());
+                let mut apart = vec![None; FIRST.len()];
+                for (known, entry) in (if more { &mut apart } else { &mut known }).iter_mut().zip(FIRST) {
                     // (what there is to try in Settlers IV may share the line of this one)
                     let Some(r) = d.ui.rect(id(entry)).filter(|_| entry != "single" || game != GameId::S4) else { continue };
                     match known {
@@ -159,9 +163,10 @@ fn entries_stay_where_they_are() {
                         None => *known = Some(r),
                     }
                 }
-                let (top, away) = (known[0], known[6]);
+                let seen = if more { &apart } else { &known };
+                let [top, away, version] = [seen[0], seen[6], seen[8]];
                 d.show("single");
-                for (first, other) in [(top, "campaigns"), (away, "back")] {
+                for (first, other) in [(top, "campaigns"), (away, "back"), (version, "which-version")] {
                     match (first, d.ui.rect(id(other))) {
                         (Some(a), Some(b)) if !far(other, &a, &b) => {}
                         (a, b) => out.push(format!("{game:?} {name} {size} {language} {other}: {a:?} and {b:?}")),
@@ -174,7 +179,7 @@ fn entries_stay_where_they_are() {
     assert!(wrong.is_empty(), "{} times:\n{}", wrong.len(), wrong.iter().take(60).cloned().collect::<Vec<_>>().join("\n"));
 }
 
-/// The version stands in the corner whatever there is to read, and what somebody has to read stands beside it, not over an entry.
+/// The version stands in the lower left corner whatever there is to read, and what somebody has to read stands beside it, not over an entry.
 #[test]
 fn the_version_is_always_there() {
     let new = |g| World { update_came: true, update: wusel_menu::world::Update::There("9.9.9".into()), version: "0.5.1".into(), ..sample::original(g) };

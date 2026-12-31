@@ -236,7 +236,13 @@ impl Session {
     /// another thread writes.
     pub fn kept(&self) -> Kept {
         let (game, crew) = match self {
-            Session::Local { game, .. } => (game.shared(), Some(game.crew_memory_later())),
+            Session::Local { game, .. } => {
+                let mut shared = game.shared();
+                if self.is_marked() && !shared.cheats().used() {
+                    std::sync::Arc::make_mut(&mut shared).mark_cheated();
+                }
+                (shared, Some(game.crew_memory_later()))
+            }
             Session::Host(h) => (h.game.shared(), Some(h.game.crew_memory_later())),
             Session::Guest(g) => (g.game.as_ref().expect("guest has a game").shared(), None),
             Session::Replay(v) => (v.game().shared(), None),
@@ -407,6 +413,7 @@ impl Session {
                 // (nothing happens in the match by these)
                 (Order::Signal { .. }, Some(_)) => {}
                 (look @ Order::Cheat(Trick::Look | Trick::DebugView), Some(turn)) => _ = turn.past.hold(issuer, look),
+                (order, Some(_)) if crate::home::cheating::asks_to_play_on(issuer, &order) => {}
                 (order, _) => pending.push((issuer, order)),
             },
             Session::Replay(_) => {}
@@ -883,6 +890,22 @@ impl Session {
             _ => crate::platform::own_name(),
         };
         said_here(line, &self.players_here(), &self.running().known_as(self.player(), &own), &self.player_names())
+    }
+
+    /// Whom a line was for.
+    pub fn audience(&self, line: &Line) -> crate::ui::news::Audience {
+        use crate::ui::news::Audience;
+        let m = self.running();
+        let ally = |p: u8| p != line.by && m.are_allies(line.by, p);
+        // (all the people among them, if only one)
+        let people = self.player_names();
+        let allies = || people.keys().all(|&p| !ally(p) || line.to.contains(&p));
+        match line.to[..] {
+            [] => Audience::All,
+            _ if line.to.iter().all(|&p| ally(p)) && allies() => Audience::Allies,
+            [_] => Audience::One,
+            _ => Audience::Some,
+        }
     }
 
     /// Who said a line, and to whom if not to everybody.

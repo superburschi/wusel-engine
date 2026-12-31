@@ -1361,7 +1361,7 @@ mod tests {
         assert!(said.starts_with("Failed(") && said.contains("damaged") && said.contains("waiting None, packages 0"), "{said}");
         // test versions only for who says so; the newest of them, once
         let (at, asked) = made_up_project("9.9.9", false);
-        let wants = |tests: u8| std::fs::write(home.join("settings.cfg"), format!("test_versions = {tests}\n")).unwrap();
+        let wants = |tests: u8| std::fs::write(home.join("settings.cfg"), format!("experimental = 1\ntest_versions = {tests}\n")).unwrap();
         wants(1);
         assert!(look("ask", &at).starts_with(r#"There("9.9.9-10"), waiting None, packages 0"#));
         assert!(!asked.try_iter().any(|n| n == "latest"));
@@ -1369,6 +1369,11 @@ mod tests {
         assert!(said.starts_with(r#"Ready("9.9.9-10"), waiting Some("9.9.9-10"), packages 1"#), "{said}");
         assert!(package(&asked).iter().all(|n| n.starts_with("wusel-engine-9.9.9-10")));
         assert!(look("start", &at).starts_with(r#"Idle, waiting Some("9.9.9-10"), packages 1"#));
+        // they belong to what is experimental, and go with it
+        std::fs::write(home.join("settings.cfg"), "test_versions = 1\n").unwrap();
+        assert!(look("ask", &at).starts_with(r#"There("9.9.9")"#));
+        wants(1);
+        assert!(look("load", &at).starts_with(r#"Ready("9.9.9-10")"#));
         // not any more: one that waits does not come
         wants(0);
         assert!(look("start", &at).starts_with("Idle, waiting None, packages 0"));

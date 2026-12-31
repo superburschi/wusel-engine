@@ -353,8 +353,9 @@ impl Screen {
         let may = self.scene.may_look() && self.views.is_empty();
         self.scene.session.tell_looks(may, self.scene.looks_at());
         let above = self.scene.ui.peace_reaches() * self.scene.enlarged;
+        let land = self.scene.ui.beside_map().map(|v| v * self.scene.enlarged);
         let reach = self.bar.as_mut().and_then(|bar| {
-            bar.above = above;
+            (bar.above, bar.land) = (above, land);
             let mut time = self.scene.session.timeline(&mut self.scene.net.local_paused)?;
             bar.frame(&mut *time, dt, size);
             drop(time);
@@ -374,7 +375,7 @@ impl Screen {
     pub fn save(&mut self, path: &std::path::Path) -> Result<()> {
         let desk = desk(&self.scene, &self.views, self.beside.as_mut());
         let session = &self.scene.session;
-        crate::savegame::save_with(path, session.running(), &session.crew_memory(), self.scene.texture_set, &desk)
+        crate::savegame::save_with(path, &session.to_save(), &session.crew_memory(), self.scene.texture_set, &desk)
     }
 
     pub fn render(&mut self, gpu: &crate::gpu::Gpu, target: &wgpu::TextureView, w: u32, h: u32) {
