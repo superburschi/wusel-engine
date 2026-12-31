@@ -7,6 +7,7 @@ use crate::desk::{Desk, SKINS, screens};
 use wusel_input::{
     device::{EventKind, KEYBOARD, PadButton as B, TouchPhase},
     entry::{Entry, Kind},
+    key::Key,
 };
 use wusel_ui::{
     node::{Id, Len, Node, button, column, field, head, id, label, row, space},
@@ -96,6 +97,155 @@ fn a_mouse_gets_it_as_well() {
     let (x, y) = d.at("search");
     d.click(x, y);
     assert!(d.ui.wanted_entry().is_some() && !board(&d));
+}
+
+/// A mouse marks what is there, and what is typed then takes its place: all of it with the first press or two quick ones, or
+/// from one letter to another. Another press only goes there.
+#[test]
+fn a_mouse_marks_letters() {
+    let screen = Screen::new(1920.0, 1080.0);
+    let begin = || {
+        let mut d = Desk::new("night", "en", screen);
+        d.show("options");
+        d.ui.open_sheet("ask", ask(20.0), None, Place::Center);
+        d.wait(0.5);
+        let r = d.ui.rect(id("name")).unwrap();
+        d.click(r.center().0, r.center().1);
+        d.wait(0.6);
+        assert_eq!(d.ui.typing(0).as_deref(), Some("Winter"));
+        (d, r)
+    };
+    let typed = |d: &mut Desk, all: &str| {
+        d.input.devices.window(KEYBOARD, EventKind::Text(all.into()));
+        d.frame();
+        d.ui.typing(0).unwrap()
+    };
+    let (mut d, r) = begin();
+    assert_eq!(typed(&mut d, "Summer"), "Summer");
+    assert_eq!(typed(&mut d, "s"), "Summers", "nothing is marked any more");
+    let (left, right, y) = (r.x + 4.0, r.right() - 70.0, r.center().1);
+    // the keys for the beginning and the end
+    let (mut d, _) = begin();
+    d.key(Key::End);
+    assert_eq!(typed(&mut d, "!"), "Winter!");
+    d.key(Key::Home);
+    assert_eq!(typed(&mut d, "A "), "A Winter!");
+    // behind the last letter, and before the first one
+    let (mut d, _) = begin();
+    d.click(right, y);
+    d.wait(0.6);
+    assert_eq!(typed(&mut d, "!"), "Winter!");
+    d.click(left, y);
+    d.wait(0.6);
+    assert_eq!(typed(&mut d, "A "), "A Winter!");
+    // twice in one place
+    d.click(right, y);
+    d.click(right, y);
+    d.wait(0.1);
+    assert_eq!(typed(&mut d, "B"), "B");
+    // along the letters, to the end and only over some of them
+    for (to, whole) in [(right, true), (left + 40.0, false)] {
+        let (mut d, _) = begin();
+        d.cursor(left, y);
+        d.button(true);
+        d.cursor(to, y);
+        d.button(false);
+        d.wait(0.6);
+        let now = typed(&mut d, "-");
+        assert!(if whole { now == "-" } else { now.starts_with('-') && now.ends_with('r') && now.len() < 7 }, "{now}");
+    }
+}
+
+/// A long text stays when somebody clicks on it and writes on.
+#[test]
+fn a_long_text_is_not_marked() {
+    let long = "A quiet island with two rivers, and nobody knows who came here first.";
+    let mut d = Desk::new("night", "en", Screen::new(1920.0, 1080.0));
+    d.show("options");
+    d.ui.open_sheet("ask", column(vec![head("Words"), field(long, "Words", 900).id("name").wide()]), None, Place::Center);
+    d.wait(0.5);
+    let (x, y) = d.at("name");
+    d.click(x, y);
+    d.wait(0.6);
+    d.input.devices.window(KEYBOARD, EventKind::Text("!".into()));
+    d.frame();
+    assert_eq!(d.ui.typing(0).unwrap().len(), long.len() + 1);
+}
+
+/// A text longer than its field: the first click marks nothing, and whoever clicks in it and moves by a hair marks no part of it.
+/// What is under the pointer stays there.
+#[test]
+fn a_click_in_a_long_text_marks_nothing() {
+    let long: String = (0..60).map(|n| format!("word{n:02} ")).collect();
+    let long = long.trim_end();
+    for high in [60.0, 160.0] {
+        let mut d = Desk::new("night", "en", Screen::new(1920.0, 1080.0));
+        d.show("options");
+        let page = column(vec![head("A text"), field(long, "Text", 2000).id("name").least(200.0, high).wide(), button("yes", "OK")]).gap(12.0);
+        d.ui.open_sheet("ask", page, None, Place::Center);
+        d.wait(0.5);
+        let r = d.ui.rect(id("name")).unwrap();
+        d.click(r.center().0, r.center().1);
+        d.wait(0.6);
+        d.input.devices.window(KEYBOARD, EventKind::Text("!".into()));
+        d.frame();
+        // (a name would be marked, a text goes on)
+        let before = format!("{long}!");
+        assert_eq!(d.ui.typing(0).as_deref(), Some(&*before), "{high}");
+        d.wait(0.6);
+        let (x, y) = (r.center().0, r.y + 24.0);
+        d.cursor(x, y);
+        d.button(true);
+        for n in 1..=3 {
+            d.cursor(x + n as f32, y);
+        }
+        d.button(false);
+        d.wait(0.6);
+        d.input.devices.window(KEYBOARD, EventKind::Text("#".into()));
+        d.frame();
+        let now = d.ui.typing(0).unwrap();
+        let lost = before.chars().count() + 1 - now.chars().count();
+        assert!(lost <= 1, "{high}: a click took {lost} letters away: {now}");
+    }
+}
+
+/// The sign for the keyboard opens it for whoever touches it, also when a mouse began.
+#[test]
+fn the_sign_opens_the_keyboard_by_touch() {
+    let mut d = Desk::new("night", "en", Screen::new(1920.0, 1080.0));
+    d.show("options");
+    d.ui.open_sheet("ask", ask(20.0), None, Place::Center);
+    d.wait(0.5);
+    let r = d.ui.rect(id("name")).unwrap();
+    d.click(r.center().0, r.center().1);
+    d.wait(0.6);
+    assert!(d.ui.typing(0).is_some() && !board(&d));
+    let (x, y) = (r.right() - 20.0, r.center().1);
+    d.finger(TouchPhase::Down, x, y);
+    d.finger(TouchPhase::Up, x, y);
+    d.wait(0.6);
+    assert!(board(&d));
+    assert_eq!(d.ui.typing(0).as_deref(), Some("Winter"));
+}
+
+/// Our letters on the screen are for whoever has no keys: somebody with a controller. There is no sign for them else.
+#[test]
+fn only_a_controller_has_letters_on_the_screen() {
+    for pad in [false, true] {
+        let mut d = Desk::new("night", "en", Screen::new(1920.0, 1080.0));
+        if pad {
+            d.plug_pad(1, 0x045e, 0x0b12);
+        }
+        d.show("options");
+        d.ui.open_sheet("ask", ask(20.0), None, Place::Center);
+        d.wait(0.5);
+        let r = d.ui.rect(id("name")).unwrap();
+        for _ in 0..2 {
+            d.click(r.right() - 12.0, r.center().1);
+            d.wait(0.6);
+        }
+        assert_eq!((d.ui.typing(0).is_some(), board(&d)), (true, pad));
+    }
 }
 
 /// Our digits are larger than those above its letters.

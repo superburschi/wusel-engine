@@ -45,9 +45,32 @@ impl Odd {
         changed.chain(missing).chain(maps).collect::<Vec<_>>().join("\n")
     }
 
+    /// What does not work without the missing files, each once: the ends of the names of its texts (`page-odd-no-`…).
+    /// Where no match begins, nothing else matters.
+    pub fn lacks(&self) -> Vec<&'static str> {
+        let mut all: Vec<_> = self.missing.iter().map(|f| lack(f)).collect();
+        all.sort_unstable();
+        all.dedup();
+        if all.contains(&"match") { vec!["match"] } else { all }
+    }
+
     /// The same as before?
     pub fn sum(&self) -> String {
         hex::encode(&Sha256::digest(serde_json::to_vec(self).unwrap_or_default())[..8])
+    }
+}
+
+/// What does not work without this file of the rules, or the program.
+fn lack(file: &str) -> &'static str {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    match name {
+        "buildingInfo.xml" | "jobInfo.xml" | "objectInfo.xml" | "SettlerValues.xml" => "match",
+        "BuildingTrigger.xml" => "smoke",
+        // (words are found by their names, and those are in it)
+        "S4_Main.exe" => "words",
+        _ if file.starts_with("Gfx/") => "settlers",
+        // (Wusel has numbers of its own for what stands in these)
+        _ => "numbers",
     }
 }
 
@@ -150,6 +173,16 @@ mod tests {
         assert!(known().filter(|k| !k.0.starts_with("map")).all(|k| k.1.len() == 64 && k.1.bytes().all(|b| b.is_ascii_hexdigit())));
     }
 
+    /// Without it people would read that something is missing which works, or the other way round.
+    #[test]
+    fn what_is_lost_with_a_file() {
+        let of = |files: &[&str]| Odd { missing: files.iter().map(|f| f.to_string()).collect(), ..Odd::default() }.lacks();
+        assert_eq!(of(&["GameData/BuildingTrigger.xml"]), ["smoke"]);
+        assert_eq!(of(&["Gfx/20.jil", "Gfx/21.gil", "S4_Main.exe", "Config/Magic.cfg"]), ["numbers", "settlers", "words"]);
+        assert_eq!(of(&["GameData/BuildingTrigger.xml", "GameData/objectInfo.xml"]), ["match"]);
+        assert!(of(&[]).is_empty());
+    }
+
     /// A copy of what is looked at, with the player's own files, changed step by step.
     #[test]
     fn a_whole_edition_and_a_changed_one() {
@@ -177,6 +210,7 @@ mod tests {
         std::fs::remove_file(copy.join(map)).unwrap();
         let odd = look_with(&copy, &kept).unwrap();
         assert_eq!((odd.changed[0].0.as_str(), odd.changed.len(), odd.missing.clone(), odd.maps.clone()), ("Config/Magic.cfg", 1, vec!["GameData/jobInfo.xml".into()], vec![map.to_string()]));
+        assert_eq!(odd.lacks(), ["match"]);
         let words = odd.words();
         assert!(words.contains("missing: GameData/jobInfo.xml") && words.contains(map) && !words.contains(&*d.display().to_string()), "{words}");
         // known from now on, until somebody touches a file
