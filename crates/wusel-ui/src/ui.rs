@@ -397,6 +397,8 @@ struct Seat {
     pressed: Option<(Id, f64)>,
 }
 
+/// A text of so many letters at most is a name, and the first click marks it.
+const NAME: usize = 60;
 /// Two presses within so many seconds are one double click.
 const TWICE: f64 = 0.4;
 
@@ -2851,8 +2853,10 @@ impl Ui {
         self.turns += 1;
         let chars: Vec<char> = text.chars().collect();
         let shift = chars.is_empty() && number.is_none();
-        // (whoever clicks on a name wants another one more often than a longer one; a long text goes on)
-        let whole = matches!(mode, Mode::Mouse | Mode::Keys) && !board && !system && number.is_none() && it.node.least_h < crate::node::MANY_LINES;
+        // (whoever clicks on a name wants another one more often than a longer one; a long text goes on, and one letter does not
+        // take its place)
+        let short = it.node.least_h < crate::node::MANY_LINES && chars.len() <= NAME;
+        let whole = matches!(mode, Mode::Mouse | Mode::Keys) && !board && !system && number.is_none() && short;
         self.seats[seat].edit = Some(Edit {
             page: self.layers[l].id,
             id: field,
@@ -3385,6 +3389,10 @@ impl Ui {
                 self.events.push(Event { seat, page: self.page(), id: Id::NONE, index: 0, what: What::Act(a.action) });
             }
             return;
+        }
+        if typing && !on_board && down && let Some(e) = self.seats[seat].edit.as_mut().filter(|_| matches!(a.action, A::First | A::Last)) {
+            e.go(if a.action == A::First { 0 } else { e.text.len() });
+            return self.stir();
         }
         let dir = [A::Up, A::Down, A::Left, A::Right].iter().position(|x| *x == a.action).map(|n| DIRS[n]);
         if let Some(d) = dir {

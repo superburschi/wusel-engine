@@ -7,6 +7,7 @@ use crate::desk::{Desk, SKINS, screens};
 use wusel_input::{
     device::{EventKind, KEYBOARD, PadButton as B, TouchPhase},
     entry::{Entry, Kind},
+    key::Key,
 };
 use wusel_ui::{
     node::{Id, Len, Node, button, column, field, head, id, label, row, space},
@@ -123,6 +124,12 @@ fn a_mouse_marks_letters() {
     assert_eq!(typed(&mut d, "Summer"), "Summer");
     assert_eq!(typed(&mut d, "s"), "Summers", "nothing is marked any more");
     let (left, right, y) = (r.x + 4.0, r.right() - 70.0, r.center().1);
+    // the keys for the beginning and the end
+    let (mut d, _) = begin();
+    d.key(Key::End);
+    assert_eq!(typed(&mut d, "!"), "Winter!");
+    d.key(Key::Home);
+    assert_eq!(typed(&mut d, "A "), "A Winter!");
     // behind the last letter, and before the first one
     let (mut d, _) = begin();
     d.click(right, y);
@@ -147,6 +154,22 @@ fn a_mouse_marks_letters() {
         let now = typed(&mut d, "-");
         assert!(if whole { now == "-" } else { now.starts_with('-') && now.ends_with('r') && now.len() < 7 }, "{now}");
     }
+}
+
+/// A long text stays when somebody clicks on it and writes on.
+#[test]
+fn a_long_text_is_not_marked() {
+    let long = "A quiet island with two rivers, and nobody knows who came here first.";
+    let mut d = Desk::new("night", "en", Screen::new(1920.0, 1080.0));
+    d.show("options");
+    d.ui.open_sheet("ask", column(vec![head("Words"), field(long, "Words", 900).id("name").wide()]), None, Place::Center);
+    d.wait(0.5);
+    let (x, y) = d.at("name");
+    d.click(x, y);
+    d.wait(0.6);
+    d.input.devices.window(KEYBOARD, EventKind::Text("!".into()));
+    d.frame();
+    assert_eq!(d.ui.typing(0).unwrap().len(), long.len() + 1);
 }
 
 /// Our letters on the screen are for whoever has no keys: somebody with a controller. There is no sign for them else.
