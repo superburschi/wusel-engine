@@ -43,7 +43,7 @@ fn coat(game: GameId) -> Coat {
         GameId::S1 => ((Made::Wood(4), 0x1f_10_08, 0x32_1b_0e), (0x9c_5d_2c, 0x74_3f_17), [0xd9_a5_66, 0x9c_6c_38, 0x2c_16_09], 0xe6_cd_a0),
         GameId::S2 => ((Made::Wood(4), 0x20_17_0a, 0x32_26_12), (0x8a_6c_2c, 0x68_4e_19), [0xd9_bd_78, 0x9c_82_44, 0x2a_1f_0c], 0xe2_d5_b0),
         GameId::S3 => ((Made::Wood(4), 0x0a_13_2c, 0x15_24_4c), (0x3a_61_ae, 0x23_43_86), [0xe0_b8_4e, 0xa4_82_30, 0x2b_20_0a], 0xc4_d2_f2),
-        GameId::S4 => ((Made::Wood(4), 0x0d_1f_12, 0x1b_36_22), (0x3b_78_45, 0x27_58_31), [0xdc_c6_7c, 0x9a_86_48, 0x1c_24_12], 0xcf_dc_c0),
+        GameId::S4 => ((Made::Wood(4), 0x08_20_0e, 0x13_38_1c), (0x2c_76_38, 0x1a_52_25), [0xdc_c6_7c, 0x9a_86_48, 0x14_22_10], 0xcc_dc_c4),
         GameId::Wl => ((Made::Wood(5), 0x1e_13_0d, 0x32_21_17), (0x86_60_40, 0x5c_3f_28), [0xc9_a9_7b, 0x8a_68_44, 0x1c_11_0a], 0xdc_c8_a8),
     };
     Coat { board, button, metal, ink: 0xff_f6_de, note, title: 0xf3_cf_72 }
@@ -163,8 +163,7 @@ pub fn pictures(game: GameId, folder: &Path, language: &str, fine: bool) -> Vec<
     }
     let lit = hue(c.button.0);
     all.push(("coat.line".into(), Image { w: 24, h: 24, rgba: [lit[0] as u8, lit[1] as u8, lit[2] as u8, 255].repeat(24 * 24) }));
-    // (a sixth of it lies on the ground of the pages, too: see the veil of the theme)
-    all.push(("coat.shade".into(), stuff::shade(&board.calm(PAGE, Calm { endless: true, seen: 0.75, bright: 1.25 }, seed + 3))));
+    all.push(("coat.shade".into(), stuff::shade()));
     let (w, h, rgba) = wusel_ui::files::decode(include_bytes!("../../wusel-menu/signs/wusel.webp")).unwrap_or_default();
     all.push(("coat.sign".into(), Image { w, h, rgba }));
     all.push(("coat.page".into(), ground(game)));

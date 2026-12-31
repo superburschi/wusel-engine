@@ -212,7 +212,8 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
     };
     // (beside its entry if that much is free there, else the two share a line)
     let end = if last.is_some() || s.party.is_some() { right } else { room.w - edge };
-    let trial_wide = trial.map_or(0.0, |i| as_wide(i) + 44.0);
+    // (small and quiet: it is experimental, and most people never need it)
+    let trial_wide = trial.map_or(0.0, |i| (self::wide(&i.name, Role::Label, theme) + self::wide(&i.note, Role::Note, theme)) * 0.95 + 84.0);
     let stands_free = !slim && wide <= broad + 1.0 && x + wide + 2.0 * gap + trial_wide + 24.0 <= end;
     let (list, wide, needed, y) = if trial.is_some() && !stands_free {
         s.beside.set(trial);
@@ -224,7 +225,8 @@ fn arrange_at(page: &Page, other: Option<&Page>, block: Option<Block>, (room, th
     stage.put(list, x, y, wide, needed);
     let step = high.ceil() + gap.ceil() + 1.0;
     if let (Some(i), Some(n), true) = (trial, s.all.iter().position(|i| i.id == id(TRIED)), stands_free) {
-        stage.put(s.button(i), x + wide + 2.0 * gap, y + n as f32 * step, trial_wide, high.ceil());
+        let small = 42f32.max(room.finger).min(high.ceil());
+        stage.put(s.trial(i, true), x + wide + 1.5 * gap, y + n as f32 * step + (high.ceil() - small) / 2.0, trial_wide, small);
     }
     // the quiet ones: below all there is, on this page and on the one that takes its place
     let few_room = below - foot_room;
@@ -483,6 +485,15 @@ impl<'a> Start<'a> {
         acts(i, press(i.id, what).look("line"))
     }
 
+    /// Something to try, and beside its name (`says`) what is to be known about it.
+    fn trial(&self, i: &Item, says: bool) -> Node {
+        let mut what = vec![sign(self.sign_of(i), 22.0).tone(Tone::Accent), label(&i.name).times(0.9).lines(1)];
+        if says && !i.note.is_empty() {
+            what.push(note(&i.note).times(0.88).lines(1));
+        }
+        acts(i, press(i.id, row(what).gap(8.0).align(Align::Center, Align::Center)).plate(Plate::Quiet).look("dark"))
+    }
+
     /// An entry that stands for itself, as those in the list look.
     fn button(&self, i: &Item) -> Node {
         let what = row(vec![sign(self.sign_of(i), 30.0), label(&i.name).role(self.letters).lines(1).centered().wide()]);
@@ -665,7 +676,7 @@ impl<'a> Start<'a> {
                     kids.push(space().height(Len::Units(group - gap.0)));
                 }
                 match self.beside.get().filter(|_| i.id == wusel_ui::node::id(TRIED)) {
-                    Some(b) => kids.push(row(vec![entry(i).width(Len::Fill(1.5)), self.button(b).width(Len::Fill(1.0)).height(Len::Units(high))]).gap(8.0)),
+                    Some(b) => kids.push(row(vec![entry(i).width(Len::Fill(1.5)), self.trial(b, false).width(Len::Fill(1.0)).height(Len::Units(high))]).gap(8.0)),
                     None => kids.push(entry(i)),
                 }
             }
