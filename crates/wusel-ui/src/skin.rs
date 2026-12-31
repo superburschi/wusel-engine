@@ -671,7 +671,7 @@ pub fn control(v: &Value) -> Node {
 
 /// The control of an entry, with the entry's name for events.
 pub fn control_of(e: &Entry) -> Node {
-    Node { fine: e.fine, ..control(&e.value) }.id(e.id)
+    Node { fine: e.fine, shut: e.shut, ..control(&e.value) }.id(e.id)
 }
 
 /// The button that takes the change of an entry back, or the room for it.
@@ -903,7 +903,7 @@ pub fn entries_in(all: &[Entry], room: &Room, w: f32, dress: impl Fn(Node) -> No
 }
 
 /// From this width on a list of options has two clear columns: the names, and what is set.
-const COLUMNS: f32 = 900.0;
+const COLUMNS: f32 = 1400.0;
 /// How wide the second is at least. (A long name that is chosen gets what it needs.)
 const SET: f32 = 460.0;
 

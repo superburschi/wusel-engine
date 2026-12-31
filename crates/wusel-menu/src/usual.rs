@@ -606,6 +606,7 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
     };
     let mut body = match &*page.kind {
         _ if roomy.is_some() => roomy.unwrap_or_default(),
+        "profile" if wide && !page.aside.is_empty() => about_somebody(page, room),
         _ if quiet && &*page.kind != "free" => alone(page, &mut parts, room),
         // a table and all rules next to each other need more
         "free" if wide && room.w >= 1450.0 => lobby(page, &mut parts, room, within.w),
@@ -814,9 +815,20 @@ fn alone(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
             _ => kids.push(aside(p, room, low)),
         }
     }
-    let middle = column(kids).gap(16.0);
     let mut out: Vec<Node> = heading(page, Vec::new()).into_iter().collect();
     out.extend(tabs);
+    // (what there is to know at the left, what can be done at the right)
+    if ["online", "minds"].contains(&&*page.kind) && room.w >= 1250.0 && !low && kids.len() > 1 && page.part("story").is_some() {
+        let about = kids.remove(0);
+        if let Some(Part { body: Body::Items(l), .. }) = act {
+            kids.splice(0..0, l.items.iter().map(|i| button(i, low)));
+        }
+        let what = scroll(page.id.at(2), column(kids).gap(14.0));
+        out.push(row(vec![column(vec![about]).plate(Plate::Row).width(Len::Fill(1.0)), what.width(Len::Fill(1.0))]).gap(28.0).align(Align::Start, Align::Start).fill());
+        out.extend(help.map(|h| skin::part(&h.body, room)));
+        return out;
+    }
+    let middle = column(kids).gap(16.0);
     out.push(column(vec![scroll(page.id.at(2), middle)]).fill().most(1000.0, 0.0).own(Align::Center));
     let mut foot = Vec::new();
     if let (Some(h), false) = (help, low) {
@@ -835,6 +847,41 @@ fn alone(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
         None => {}
     }
     out.extend(foot);
+    out
+}
+
+/// Who plays, and what can be done about that, at the left; the last matches and the friends at the right, each with its name
+/// and a sentence while there is nothing of it.
+fn about_somebody(page: &Page, room: &Room) -> Vec<Node> {
+    let items = |slot: &str| if let Some(Body::Items(l)) = page.part(slot) { l.items.to_vec() } else { Vec::new() };
+    let mut left = Vec::new();
+    if let Some(Body::Story { title, text, pic }) = page.part("story") {
+        left.push(story(title, text, *pic, 240.0));
+    }
+    let honours = items("honours");
+    if !honours.is_empty() {
+        left.push(column(honours.iter().map(|i| line(i, false)).collect()).gap(6.0));
+    }
+    left.push(column(items("more").iter().map(|i| button(i, true)).collect()).gap(10.0));
+    let mut right = Vec::new();
+    for (n, slot) in ["list", "friends"].into_iter().enumerate() {
+        let Some(over) = page.aside.get(n) else { continue };
+        let all = items(slot);
+        right.push(head(&over.name).lines(1));
+        if let Some(p) = page.parts.iter().find(|p| slot == "friends" && p.slot == "code") {
+            right.push(skin::part(&p.body, room));
+        }
+        match all.is_empty() {
+            true => right.push(column(vec![note(&over.help).lines(3)]).plate(Plate::Row).wide()),
+            false => right.push(column(all.iter().map(|i| line(i, false)).collect()).gap(6.0)),
+        }
+    }
+    let mut out: Vec<Node> = heading(page, Vec::new()).into_iter().collect();
+    let side = |at: u16, kids: Vec<Node>| scroll(page.id.at(at.into()), column(kids).gap(14.0));
+    out.push(row(vec![side(2, left).width(Len::Fill(1.0)).tall(), side(5, right).width(Len::Fill(1.6)).tall()]).gap(36.0).fill());
+    if let Some(p) = page.parts.iter().find(|p| p.slot == "help" && room.h >= 820.0) {
+        out.push(skin::part(&p.body, room));
+    }
     out
 }
 
@@ -896,6 +943,9 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
             tabs.push(space().wide());
             tabs.extend(all.iter().map(|i| button(i, true)));
         } else {
+            // (help is what somebody looks for: it stands there itself, as long as there is room)
+            let ask = buttons.and_then(|all| all.iter().find(|i| i.sign == Some(Sign::Ask)));
+            right.extend(ask.filter(|i| !is_inside(page) && names + 420.0 * right.len() as f32 + broad_as(&i.name) + 200.0 <= room.w).map(|i| button(i, true)));
             right.extend(few.map(|p| opens_all(&[p])));
         }
     }

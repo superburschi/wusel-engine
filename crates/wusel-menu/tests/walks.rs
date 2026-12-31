@@ -2274,14 +2274,14 @@ fn settlers_iv_has_two_menus() {
         let page = d.menu.shown();
         let Some(Body::Options(all)) = page.part("main") else { panic!("no options") };
         assert!(!all.iter().any(|e| [id("menu-look"), id("opt:menus_drawn")].contains(&e.id)), "one line says it");
-        let Some(Value::Choice { names, at }) = all.iter().find(|e| e.id == id("opt:menu")).map(|e| &e.value) else { panic!("no choice") };
+        let Some(Value::Few { names, at }) = all.iter().find(|e| e.id == id("opt:menu")).map(|e| &e.value) else { panic!("no choice") };
         (names.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(" "), *at)
     };
     for ours in [true, false] {
         let mut d = desk(world(ours));
         d.show("options");
         d.say("search", What::Text("opt-menu".into()));
-        assert_eq!(line(&d), ("Modern Original".into(), usize::from(!ours)));
+        assert_eq!(line(&d), ("Modern Original (Experimental)".into(), usize::from(!ours)));
         d.say("opt:menu", What::Choose(usize::from(ours)));
         assert_eq!(line(&d).1, usize::from(ours));
         let set = |key: &str| d.asked(|o| matches!(o, Out::Set { key: k, .. } if k == key));
@@ -2334,13 +2334,14 @@ fn the_main_menu_in_the_settings() {
     let line = |d: &Desk, name: &str| {
         let page = d.menu.shown();
         let Some(Body::Options(all)) = page.part("main") else { panic!("no options") };
-        all.iter().find(|e| e.id == id(name)).and_then(|e| if let Value::Choice { names, at } = &e.value { Some((names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), *at)) } else { None })
+        all.iter().find(|e| e.id == id(name)).and_then(|e| if let Value::Choice { names, at } | Value::Few { names, at } = &e.value { Some((names.iter().map(|n| n.to_string()).collect::<Vec<_>>(), *at)) } else { None })
     };
     for (language, file) in [("en", words::ENGLISH), ("de", words::GERMAN)].into_iter().chain(words::OTHERS) {
         let mut d = desk(world(1, 1));
         d.menu.speak(&mut d.ui, words::of_file(file));
         d.show("options");
-        let first = ["new", "game", "old"].map(|m| words::find(file, &format!("page-manner-{m}-short"), &[]).unwrap());
+        let mut first = ["new", "game", "old"].map(|m| words::find(file, &format!("page-manner-{m}-short"), &[]).unwrap());
+        first[2] += &format!(" ({})", words::find(file, "page-experimental", &[]).unwrap());
         // (the old one is for whoever wants to see all options)
         assert_eq!(line(&d, "opt:menu"), Some((first[..2].to_vec(), 0)), "{language}");
         d.click("experts");

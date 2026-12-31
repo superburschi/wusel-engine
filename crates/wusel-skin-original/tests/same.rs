@@ -131,7 +131,7 @@ fn a_plain_first_page_stands_as_in_the_menu_of_iv() {
 /// game was. Else another button is under the pointer than the one somebody meant to press.
 #[test]
 fn entries_stay_where_they_are() {
-    const FIRST: [&str; 8] = ["tutorial", "single", "online", "saves", "editor", "options", "games", "quit"];
+    const FIRST: [&str; 9] = ["tutorial", "single", "online", "saves", "editor", "options", "games", "quit", "which-version"];
     let worlds = [("full", sample::original as fn(GameId) -> World), ("new", |g| World { last: None, saves: Vec::new(), ..sample::original(g) })];
     let wrong = every_size(|size, screen| {
         let mut out = Vec::new();
@@ -161,7 +161,7 @@ fn entries_stay_where_they_are() {
                 }
                 let (top, away) = (known[0], known[6]);
                 d.show("single");
-                for (first, other) in [(top, "campaigns"), (away, "back")] {
+                for (first, other) in [(top, "campaigns"), (away, "back"), (known[8], "which-version")] {
                     match (first, d.ui.rect(id(other))) {
                         (Some(a), Some(b)) if !far(other, &a, &b) => {}
                         (a, b) => out.push(format!("{game:?} {name} {size} {language} {other}: {a:?} and {b:?}")),
@@ -174,7 +174,7 @@ fn entries_stay_where_they_are() {
     assert!(wrong.is_empty(), "{} times:\n{}", wrong.len(), wrong.iter().take(60).cloned().collect::<Vec<_>>().join("\n"));
 }
 
-/// The version stands in the corner whatever there is to read, and what somebody has to read stands beside it, not over an entry.
+/// The version stands in the lower left corner whatever there is to read, and what somebody has to read stands beside it, not over an entry.
 #[test]
 fn the_version_is_always_there() {
     let new = |g| World { update_came: true, update: wusel_menu::world::Update::There("9.9.9".into()), version: "0.5.1".into(), ..sample::original(g) };
