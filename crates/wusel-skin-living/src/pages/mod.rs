@@ -119,7 +119,8 @@ fn heading(page: &Page, wide: f32, flat: bool) -> Node {
     if !page.note.is_empty() {
         let long = about(&page.note, 25.0) > wide - 130.0;
         // (where every line above a table counts it has one, and whoever presses the start is told all of it)
-        let words = note(&page.note).lines(if long && !flat { 2 } else { 1 });
+        // (a text of several lines is never broader than a paragraph, however much room there is: a long one needs the third)
+        let words = note(&page.note).lines(if long && !flat { 3 } else { 1 });
         names.push(if flat { words.brief() } else { words });
     }
     let mut kids: Vec<Node> = back(page).into_iter().collect();
