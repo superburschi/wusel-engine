@@ -1537,12 +1537,12 @@ pub(crate) const TYPING: &str = "typing";
 /// Two columns in a window over the match, as high as they need; the way back stands at the lower left.
 fn typing(page: &Page, room: &Room) -> Node {
     let line = |i: &Item| {
-        // (three lines: the wide letters of II, and Polish, need them)
-        let mut words = vec![note(&i.note).lines(3).roomy()];
+        // (the wide letters of II need more lines)
+        let mut words = vec![note(&i.note).lines(4).roomy()];
         if !i.badge.is_empty() {
             words.push(note(&i.badge));
         }
-        let kids = vec![label(&i.name).tone(Tone::Accent).width(Len::Units(170.0)), column(words).gap(0.0).wide()];
+        let kids = vec![label(&i.name).tone(Tone::Accent).width(Len::Units(210.0)), column(words).gap(0.0).wide()];
         press(i.id, row(kids).gap(12.0).align(Align::Center, Align::Start)).plate(Plate::Row)
     };
     let group = |slot: &str, over: &str| {
@@ -1552,8 +1552,16 @@ fn typing(page: &Page, room: &Room) -> Node {
         Some(Node { id: l.id, ..column(all) }.gap(4.0).wide())
     };
     let groups: Vec<Node> = [("main", "always"), ("cheats", "with-cheats")].into_iter().filter_map(|(s, o)| group(s, o)).collect();
-    let wide = (room.w - 40.0).min(if groups.len() > 1 { 1280.0 } else { 760.0 });
-    let columns = if wide < 1000.0 { column(groups).gap(14.0) } else { row(groups).gap(28.0).align(Align::Start, Align::Start) };
+    let wide = (room.w - 40.0).min(if groups.len() > 1 { 1400.0 } else { 760.0 });
+    let columns = match <[Node; 2]>::try_from(groups) {
+        // (both the same, whatever stands in them: long words of one would push the other out)
+        Ok([main, cheats]) if wide >= 1000.0 => {
+            let half = Len::Part(0.485);
+            row(vec![main.width(half), space().wide(), cheats.width(half)]).align(Align::Start, Align::Start)
+        }
+        Ok(both) => column(both.into()).gap(14.0),
+        Err(groups) => column(groups).gap(14.0),
+    };
     let back = button(&Item::new(BACK, page.back.as_deref().unwrap_or_default()), true).key(Action::Back).least(200.0, 0.0);
     let kids = vec![
         label(&page.title).role(Role::Head),
