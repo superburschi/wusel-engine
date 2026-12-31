@@ -1267,7 +1267,7 @@ impl Home {
                         _ => {}
                     }
                 }
-                Some(what) => self.pictures.want(pic, &what, &self.menu.world.campaigns),
+                Some(what) => self.pictures.want(&self.gpu, pic, &what, &self.menu.world.campaigns),
                 None => {}
             }
         }

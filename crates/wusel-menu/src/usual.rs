@@ -101,7 +101,7 @@ impl Skin for Usual {
             return Backdrop::Clear;
         }
         if &*page.kind == choice::KIND {
-            return Backdrop::Picture(choice::ground(page).into());
+            return Backdrop::Picture(choice::ground().into());
         }
         self.0.backdrop(page)
     }
@@ -155,7 +155,8 @@ impl Skin for Usual {
     }
 
     fn packed(&self) -> Vec<(Pic, Picture)> {
-        self.1.as_ref().map_or_else(|| self.0.packed(), |kept| kept())
+        let own = self.1.as_ref().map_or_else(|| self.0.packed(), |kept| kept());
+        own.into_iter().chain(choice::boards()).collect()
     }
 
     fn files(&self) -> Vec<(String, wusel_ui::files::Bytes)> {
@@ -163,6 +164,9 @@ impl Skin for Usual {
     }
 
     fn first(&self, page: &Page, room: &Room) -> Vec<String> {
+        if &*page.kind == choice::KIND {
+            return choice::first(page);
+        }
         self.0.first(page, room)
     }
 }
