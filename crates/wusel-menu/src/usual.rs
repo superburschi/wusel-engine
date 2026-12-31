@@ -1383,7 +1383,8 @@ fn standing(page: &Page, room: &Room) -> Node {
     let told = note(&page.note).lines(1).wide().spare();
     let line = row(vec![head(&page.title).lines(1).width(Len::Fit), told]).gap(20.0).wide().height(Len::Fill(1.0)).id(HANDLE);
     let size = items("size").iter().map(|i| icon_button(i.id, i.sign.unwrap_or(Sign::Smaller), &i.name));
-    let line = row([line].into_iter().chain(size).chain([close]).collect()).gap(12.0).least(0.0, 62.0).align(Align::Stretch, Align::Start);
+    let back = items("put-back").iter().map(|i| icon_button(i.id, i.sign.unwrap_or(Sign::Undo), &i.name));
+    let line = row([line].into_iter().chain(back).chain(size).chain([close]).collect()).gap(12.0).least(0.0, 62.0).align(Align::Stretch, Align::Start);
     let inner = Room { w: w - 48.0, h: h - if small { 1.0 } else { 2.0 } * room.finger.max(62.0) - 46.0, ..*room };
     let mut kids = vec![line];
     let said = page.part("said").map(|b| skin::part(b, &inner));

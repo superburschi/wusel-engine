@@ -1971,6 +1971,7 @@ page-moment-end = В конце
 page-numbers-secret = Числа противников будут видны в конце.
 page-window-smaller = Меньше
 page-window-larger = Больше
+page-window-back = Вернуть на обычное место
 page-window-always = Всегда открывать это окно
 page-players-back = Предыдущие игроки
 page-players-on = Другие игроки

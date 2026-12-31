@@ -1343,7 +1343,6 @@ mod tests {
         };
         assert_eq!(kept(false), kept(true));
         assert!(!may_ask_for_help() && may_open_help() && !may_open_chains(), "the key for the help stays");
-        assert!(!waits("message_list"));
         assert_eq!((autosave_copies(), copies), (5, 5), "as many savegames as before");
         PLAIN.set(false);
     }

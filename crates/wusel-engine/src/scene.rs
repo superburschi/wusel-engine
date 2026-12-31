@@ -1546,7 +1546,7 @@ impl Scene {
         self.ui.watches = self.session.is_replay();
         self.ui.numbers_open = self.session.running().tells_all_numbers(!self.session.is_multiplayer());
         if self.ui.lists_people() {
-            self.ui.seats = crate::ui::people::seats(&self.session, player, &self.net.to);
+            self.ui.seats = crate::ui::people::seats(&self.session);
         }
         self.ui.leaving = match self.ui.asks_to_leave() && crate::home::saving::asks() {
             true => crate::home::saving::question(&self.session, self.saved()),
@@ -3759,11 +3759,17 @@ impl Scene {
             others.find(|(_, name)| name == who).map(|(p, _)| p).or_else(|| (crate::platform::get().player_name() == who).then_some(me))
         };
         let may_chat = session.is_multiplayer() && session.chat_allowed();
-        let line = |l: &wusel_net::lockstep::Line| crate::ui::news::Heard { who: session.sender(l), by: writer(&l.from), text: l.text.clone(), ours: session.is_ours(l) };
-        let to = self.net.hearers(session).filter(|_| may_chat);
+        // (whom a line was for stands behind the name)
+        let name_in = |who: &str, name: &str| if who.starts_with(name) { name.len() } else { who.len() };
+        let line = |l: &wusel_net::lockstep::Line| crate::ui::news::Heard { who: session.sender(l), named: name_in(&session.sender(l), &l.from), to: session.audience(l), by: writer(&l.from), text: l.text.clone(), ours: session.is_ours(l) };
+        let hearing = may_chat.then(|| {
+            let all = session.hearers(me);
+            let to = self.net.hearers(session).map(|name| (name, crate::netui::audience(&self.net.to)));
+            crate::ui::news::Hearing { to, all: all.iter().map(|h| session.hearers_name(h)).collect() }
+        });
         let known = self.ui.heard();
         let new: Vec<_> = session.chat().iter().skip(known).map(line).collect();
-        self.ui.hear(session.chat().len(), new, self.net.input.as_deref(), may_chat.then_some(to));
+        self.ui.hear(session.chat().len(), new, self.net.input.as_deref(), hearing, session.chat_allowed());
         if let Some(why) = self.net.refused.take() {
             self.ui.push_state(why);
         }
@@ -3803,12 +3809,8 @@ impl Scene {
         let rows = if self.ui.has_chat() {
             Vec::new()
         } else {
-            let heard = heard.into_iter().map(|n| (n, self.ui.said_at(n))).collect::<Vec<_>>();
             self.net.rows(&self.session, &heard, &mut self.ui.text, w)
         };
-        if let Some(area) = crate::netui::NetUi::chat_area(rows.len(), w, self.reach[1]) {
-            self.ui.draw_talk_ground((&gpu.device, &gpu.queue), &mut self.sprites, &mut self.sets, &mut self.ui_batch, area);
-        }
         self.net.draw(
             &self.session,
             &rows,

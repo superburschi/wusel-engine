@@ -1959,6 +1959,7 @@ page-moment-end = At the end
 page-numbers-secret = You see the numbers of the others at the end.
 page-window-smaller = Smaller
 page-window-larger = Larger
+page-window-back = Back to its usual place
 page-window-always = Always open this one
 page-players-back = Players before these
 page-players-on = More players

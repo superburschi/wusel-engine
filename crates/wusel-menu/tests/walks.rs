@@ -7711,6 +7711,9 @@ fn the_statistics_of_a_running_match_are_a_window() {
         let (moved, _) = d.menu.statistics_window(&d.ui).expect("a window");
         assert!(moved.x.abs() < 2.0 && (moved.bottom() - 1080.0).abs() < 2.0, "all of it stays to be seen: {moved:?}");
         assert_eq!(d.menu.world.window.spot, Some((0.0, 1.0)));
+        // (the button for the way back is only there for whoever has moved it)
+        d.click("window-back");
+        assert_eq!(d.asked(|o| *o == Out::WindowBack), 1);
         d.click("window-always");
         assert_eq!(d.asked(|o| *o == Out::WindowAlways(true)), 1);
         // the table tells of now, whatever somebody points at, until they press a moment
@@ -7742,6 +7745,7 @@ fn the_statistics_of_a_running_match_are_a_window() {
         d.menu.put_statistics_back(&mut d.ui);
         d.wait(0.3);
         assert_eq!((d.menu.world.window.spot, d.menu.world.window.small_spot), (Some((0.0, 1.0)), None));
+        assert_eq!(d.at("window-back"), None, "{name}");
         assert_eq!(d.menu.statistics_window(&d.ui).expect("a window").0, small, "{name}");
         d.click("window-size");
         assert_eq!(d.asked(|o| *o == Out::WindowSmall(false)), 1);

@@ -227,7 +227,7 @@ fn one_ground(values: &mut Map<String, Value>) {
 
 /// Options there were in earlier versions: what they chose is so for everybody now, and a text that names them is not
 /// newer than this program.
-const GONE: [&str; 2] = ["community_maps", "debug_view"];
+const GONE: [&str; 4] = ["community_maps", "debug_view", "message_list", "chat_see_through"];
 
 /// What a word or number of `hd_ground` from before means: whether the HD ground is on, and the word of
 /// `ground_set` that says the rest. `None`: it is no such word.

@@ -286,6 +286,26 @@ impl TextRenderer {
         }
     }
 
+    /// How wide a line is in letters of any size.
+    pub fn wide(&mut self, s: &str, px: f32, bold: bool) -> f32 {
+        s.chars().map(|c| self.advance(c, px, bold)).sum()
+    }
+
+    /// Letters of any size and colour, with a soft shadow; `at`: the upper left corner of the line.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, atlas: &mut Atlas, batch: &mut Batch, s: &str, px: f32, bold: bool, [r, g, b]: [u8; 3], at: [f32; 2]) {
+        const SHADE: [u8; 4] = [0, 0, 0, 160];
+        for (off, tint) in [(1.0, SHADE), (0.0, linear([r, g, b, 255]))] {
+            let mut x = at[0].round();
+            for c in s.chars() {
+                if let Some(sp) = self.glyph(device, queue, atlas, c, px, bold).sprite {
+                    batch.push(&sp, [x + off, at[1].round() + off], tint);
+                }
+                x += self.advance(c, px, bold);
+            }
+        }
+    }
+
     pub fn line_height(template: u8) -> f32 {
         TEMPLATES[template as usize % TEMPLATES.len()].0
     }
