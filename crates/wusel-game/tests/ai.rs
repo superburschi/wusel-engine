@@ -1211,7 +1211,7 @@ fn pioneers_leave_no_holes() {
         Some(g.world.owner_at(middle))
     };
     let Some(hard) = taken(3, true, false) else { return };
-    assert_eq!((hard, taken(3, false, false), taken(0, true, false)), (1, Some(0), Some(0)));
+    assert_eq!((hard, taken(3, false, false), taken(2, false, false), taken(0, true, false)), (1, Some(1), Some(0), Some(0)));
     assert_eq!([(3, true), (3, false), (0, true)].map(|(level, sturdy)| taken(level, sturdy, true)), [Some(1); 3]);
 }
 
@@ -1223,6 +1223,7 @@ fn empty_houses_are_renewed() {
     let renewed = |sturdy: bool| {
         let mut g = game(RUSH)?;
         (g.tweaks.make_way, g.tweaks.sturdy_computers) = (sturdy, sturdy);
+        g.set_ai_classic(1, !sturdy);
         g.step(&[(0, Command::SetAi { player: 1, level: 3 })]);
         let base = g.entities.iter().find(|e| e.alive && e.owner == 1 && matches!(&e.kind, Kind::Building(_))).unwrap().pos;
         let mut old = Vec::new();

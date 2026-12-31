@@ -1165,9 +1165,9 @@ fn page_of_resume(r: &Resume, news: &str) -> Page {
     let mut columns = vec![
         column(String::new(), Len::Units(56.0), 56.0, 0.0, 0),
         column(tr!("again-settlement"), Len::Fill(1.0), 200.0, 0.0, 0),
-        column(tr!("again-tribe"), Len::Units(150.0), 130.0, 0.0, 3),
-        column(tr!("again-settlers"), Len::Units(110.0), 90.0, 1.0, 2),
-        column(tr!("again-soldiers"), Len::Units(110.0), 90.0, 1.0, 1),
+        column(tr!("again-tribe"), Len::Units(150.0), 130.0, 0.0, 1),
+        column(tr!("again-settlers"), Len::Units(110.0), 90.0, 1.0, 3),
+        column(tr!("again-soldiers"), Len::Units(110.0), 90.0, 1.0, 2),
     ];
     columns.extend(teams.then(|| column(tr!("again-team"), Len::Units(130.0), 110.0, 0.0, 0)));
     columns.push(column(tr!("again-who"), Len::Units(370.0), 270.0, 0.0, 0));
