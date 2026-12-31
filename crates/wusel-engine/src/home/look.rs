@@ -2,7 +2,7 @@
 
 //! How the pages look: one of our looks, or the menu of an original game, made from its files.
 
-use super::{drawn, gather, matching};
+use super::{drawn, gather, matching, seen};
 use crate::{options, settings};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
@@ -213,7 +213,7 @@ impl Which {
             }
             // (it needs nothing of what an old menu was made of)
             Which::Drawn(g, language, fine) => match files::folder(g).map(|f| Original::with(g, &f, language, "")) {
-                Some(o) => Rc::new(o.fine(fine).drawn()),
+                Some(o) => Rc::new(o.fine(fine).keeping(seen::name_or_make).drawn()),
                 None => Which::Ours(0).skin(unit),
             },
             Which::Ours(_) => {

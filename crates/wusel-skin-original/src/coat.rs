@@ -5,6 +5,7 @@
 //! but its name, which stands above the entries of the start page.
 
 use crate::{
+    Keep,
     calm::{Calm, DUSK},
     stuff::{self, CALM, Glass, Hue, Made, Mood, Rim, Stuff, mix, plate},
 };
@@ -126,7 +127,7 @@ fn seed(game: GameId) -> u32 {
 }
 
 /// `folder`: where the game is, for its name. `fine`: as [`crate::Original::fine`].
-pub fn pictures(game: GameId, folder: &Path, language: &str, fine: bool) -> Vec<(String, Image)> {
+pub fn pictures(game: GameId, folder: &Path, language: &str, keep: Keep) -> Vec<(String, Image)> {
     let c = coat(game);
     let seed = seed(game);
     let light = hue(c.metal[0]);
@@ -165,7 +166,9 @@ pub fn pictures(game: GameId, folder: &Path, language: &str, fine: bool) -> Vec<
     let (w, h, rgba) = wusel_ui::files::decode(include_bytes!("../../wusel-menu/signs/wusel.webp")).unwrap_or_default();
     all.push(("coat.sign".into(), Image { w, h, rgba }));
     all.push(("coat.page".into(), ground(game)));
-    all.extend(crate::logo(game, folder, language, fine).map(|i| ("coat.logo".into(), i)));
+    // (Widelands has a large one)
+    let name = crate::name(game, folder, language, keep);
+    all.extend(name.or_else(|| crate::logo(game, folder, language, false)).map(|i| ("coat.logo".into(), i)));
     all
 }
 
@@ -202,7 +205,7 @@ mod tests {
         };
         for game in GAMES {
             let c = coat(game);
-            let all = pictures(game, Path::new(""), "en", false);
+            let all = pictures(game, Path::new(""), "en", |_, make| make());
             for (name, i) in &all {
                 // (what is smaller than its rims has nothing written on it, and of glass there is only a rim)
                 if name.ends_with("-lit") && name.contains("button") || i.w <= 80 || i.h <= 80 || ["coat.shade", "coat.sign", "coat.logo"].contains(&&**name) {

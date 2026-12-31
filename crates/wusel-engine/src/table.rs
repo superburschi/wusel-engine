@@ -777,10 +777,9 @@ impl Play {
         self.replay.take()
     }
 
-    /// Every few minutes, as the player has set it, when playing alone.
+    /// Every few minutes when playing alone.
     fn autosave(&mut self) {
-        let minutes = crate::settings::now().autosave_minutes;
-        if minutes == 0 || !self.is_kept() {
+        if !self.is_kept() {
             self.autosave = None;
             return;
         }
@@ -788,7 +787,7 @@ impl Play {
             return;
         }
         let m = self.session.running();
-        let period = m.beat().minutes(minutes);
+        let period = m.beat().minutes(crate::settings::AUTOSAVE_MINUTES);
         let due = (*self.autosave.get_or_insert(m.tick() + period)).min(m.tick() + period);
         if m.tick() < due {
             return;

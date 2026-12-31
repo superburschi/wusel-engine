@@ -135,7 +135,7 @@ impl Scene {
         if self.ui.has_lesson_window() {
             return self.draw_place(gpu, p, seen, k);
         }
-        let Some((at, way)) = at_edge(p, seen, FROM_EDGE * k).filter(|_| crate::options::on("long_help")) else {
+        let Some((at, way)) = at_edge(p, seen, FROM_EDGE * k) else {
             let r = 14.0 + 6.0 * beat;
             for q in [
                 [p[0] - r, p[1] - r, 2.0 * r, 2.0],

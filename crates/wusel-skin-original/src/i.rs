@@ -307,10 +307,15 @@ fn window(get: Get, green: &Image) -> Result<Image, String> {
 
 /// Its name on its rock.
 pub fn logo(folder: &Path, language: &str) -> Result<Image, String> {
+    Ok(art::twice(&art::faded(raw_name(folder, language)?, Fade { left: 10, right: 10, top: 3, bottom: 3 })))
+}
+
+/// The same as it is in its files, for [`crate::names`].
+pub fn raw_name(folder: &Path, language: &str) -> Result<Image, String> {
     let all = open(folder, language)?;
     let colours = all.palette(content::palette::GAME).map_err(|e| e.to_string())?;
     let name = all.picture(1153).map(|p| image(&p, &colours)).map_err(|e| format!("picture 1153: {e}"))?;
-    Ok(art::twice(&art::faded(art::crop(&name, Cut(38, 0, 244, 40)), Fade { left: 10, right: 10, top: 3, bottom: 3 })))
+    Ok(art::crop(&name, Cut(38, 0, 244, 40)))
 }
 
 /// Rock as far as the screen goes, so that the piece in the middle fits.

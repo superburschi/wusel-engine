@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Pictures of maps as they were drawn before. To draw one the whole map has to be read, which takes
+//! Pictures of maps, and the large names of the games, as they were drawn before. To draw one the whole map has to be read, which takes
 //! up to a second on a phone: whoever comes back to a map sees it at once.
 
 use super::drawn::cache;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use wusel_input::draw::Image;
+use wusel_match::{GameId, files};
 
 /// Another number when maps are drawn in another way.
 const FORM: u32 = 2;
@@ -30,6 +33,41 @@ pub fn or_make(map: &Path, size: (u32, u32), make: impl FnOnce() -> Option<Image
         log::warn!("the picture of {} is not kept: {e:#}", map.display());
     }
     Some(image)
+}
+
+/// The large name of a game above our menu for it, by the word that [`wusel_skin_original::Keep`] has for it.
+pub fn name_or_make(word: &str, make: &dyn Fn() -> Image) -> Image {
+    static ONE: Mutex<()> = Mutex::new(());
+    let kept = cache("names").join(format!("{word}.png"));
+    // (it is being made in the background just now: that is quicker than making it twice)
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(i) = read(&kept) {
+        return i;
+    }
+    let begin = Instant::now();
+    let image = make();
+    log::info!("the name {word} took {} ms", begin.elapsed().as_millis());
+    if let Err(e) = keep(&kept, &image) {
+        log::warn!("the name {word} is not kept: {e:#}");
+    }
+    image
+}
+
+/// It is made ahead, so that nobody waits for it when the menu of the game opens. Not on the thread that draws.
+pub fn name_ahead(game: GameId, folder: &Path) {
+    let language = wusel_skin_original::language_of(&crate::tr::language());
+    _ = wusel_skin_original::name(game, folder, language, name_or_make);
+}
+
+/// Those of all games that are here, once, in the background.
+pub fn names_ahead() {
+    static BEGUN: AtomicBool = AtomicBool::new(false);
+    let work = || GameId::ALL.into_iter().filter(|g| *g != GameId::Wl).filter_map(|g| Some((g, files::folder(g)?))).for_each(|(g, f)| name_ahead(g, &f));
+    if !BEGUN.swap(true, Ordering::Relaxed)
+        && let Err(e) = std::thread::Builder::new().name("names of the games".into()).spawn(work)
+    {
+        log::error!("no thread for the names of the games: {e}");
+    }
 }
 
 /// Another one as soon as somebody changes the map.
