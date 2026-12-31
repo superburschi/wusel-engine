@@ -5453,22 +5453,8 @@ fn the_program_sets_itself_up() {
     d.say("setup-on-desktop", What::Switch(true));
     assert_eq!(d.menu.world.installing.as_ref().and_then(|s| s.on_desktop), Some(true));
     d.say("setup-ok", What::Press);
-    assert_eq!(last(&mut d), Some(Install { portable: false }));
-    d.say("setup-more", What::Press);
-    d.say("setup-portable", What::Press);
-    d.say("setup-more", What::Press);
-    assert_eq!(rules(&d), ["setup-folder"]);
-    d.say("setup-folder", What::Press);
-    assert_eq!(last(&mut d), Some(Choose { portable: true }));
-    // (where the system has no window for folders)
-    d.menu.type_folder(&mut d.ui, "setup-portable");
-    d.wait(0.3);
-    assert!(d.reads("The whole path of a folder"));
-    d.click("answer:0");
-    d.say("setup-more", What::Press);
-    // whoever only wants to have a look does so with one press
-    d.say("setup-start", What::Press);
-    assert_eq!(last(&mut d), Some(Start));
+    assert_eq!(last(&mut d), Some(Install));
+    assert!(d.menu.shown().item("setup-start".into()).is_none() && d.menu.shown().item("setup-portable".into()).is_none(), "there is one way");
     // a newer version than the one in this file is offered instead of it, and nobody has to take it
     assert!(!d.reads("is out"));
     d.menu.world.installing.as_mut().unwrap().newest = Some(("99.0".into(), 90 << 20));
@@ -5641,23 +5627,6 @@ fn no_room_is_said_once() {
     assert_eq!(d.asked(|o| matches!(o, Out::NewsSeen)), 1);
 }
 
-/// Only for a try: the start page and the way out say that it can stay.
-#[test]
-fn a_try_can_stay() {
-    let mut d = desk(World { trying: true, update: Update::None, ..sample::full() });
-    d.show("start");
-    d.wait(0.5);
-    d.click("install-it");
-    assert_eq!(d.asked(|o| *o == Out::Install), 1);
-    d.click("quit");
-    assert!(d.reads("Shall Wusel Engine stay on this computer?"));
-    d.click("answer:1");
-    assert_eq!(d.asked(|o| *o == Out::Quit), 1);
-    d.click("quit");
-    d.click("answer:2");
-    assert_eq!(d.asked(|o| *o == Out::Install), 2);
-}
-
 #[test]
 fn a_copy_of_the_games() {
     use wusel_menu::OwnStep::*;
@@ -5760,74 +5729,30 @@ fn where_it_all_is() {
     assert_eq!((last(&mut d), d.menu.world.places.as_ref().unwrap().downloads), (Some(Look), Some(true)));
 }
 
-/// A new program, and there are games and savegames from before: one page asks what comes along.
+/// A new program, and there are settings and savegames from before: it goes on with them, unless somebody says otherwise.
 #[test]
 fn what_comes_along() {
-    use wusel_menu::{SetupStep::*, world::Settled};
+    use wusel_menu::{SetupStep::Install, world::Settled};
     let mut world = sample::full();
     sample::comes_along(world.installing.as_mut().unwrap());
     let mut d = Desk::new("night", "en", screens()[2].1, world);
     d.show("setup");
-    let last = |d: &mut Desk| std::mem::take(&mut d.client.done).into_iter().filter_map(|o| if let Out::Installing(s) = o { Some(s) } else { None }).next_back();
-    let on = |d: &Desk| -> Vec<String> { d.menu.world.installing.as_ref().unwrap().games.wanted().map(|r| r.tag.clone()).collect() };
-    let story = |d: &Desk| {
-        let page = d.menu.shown();
-        let Some(Body::Story { text, .. }) = page.part("story") else { panic!("no text") };
-        text.to_string()
-    };
-    let has = |d: &Desk, name: &str| {
-        let page = d.menu.shown();
-        matches!(page.part("rules"), Some(Body::Options(all)) if all.iter().any(|e| *d.menu.name_of(e.id) == *name))
-    };
-    // installed: nothing has to be ticked, and a copy that the program finds anyway is no question
-    d.say("setup-ok", What::Press);
-    assert_eq!((last(&mut d), on(&d)), (None, vec![]));
-    assert!(story(&d).contains("nothing has to be ticked") && has(&d, "setup-keep") && has(&d, "setup-take:s2") && !has(&d, "setup-take:s1"));
-    d.say("setup-take:s2", What::Switch(true));
-    assert!(story(&d).contains("60.0 MB to copy, 48.0 GB free there"), "{}", story(&d));
+    d.say("setup-more", What::Press);
+    assert!(d.menu.shown().parts.iter().any(|p| matches!(&p.body, Body::Options(all) if all.iter().any(|e| e.id == "setup-keep".into()))));
     d.say("setup-keep", What::Switch(false));
+    // (no page asks about games: they are copied when their menus open)
     d.say("setup-ok", What::Press);
-    assert_eq!((last(&mut d), on(&d), d.menu.world.installing.as_ref().unwrap().afresh), (Some(Install { portable: false }), vec!["s2".to_owned()], true));
-    // back and there again: what is ticked stays
-    d.say("setup-more", What::Press);
-    d.say("setup-ok", What::Press);
-    assert_eq!(on(&d), ["s2"]);
-    // everything in one folder: the games, too, as far as there is room
-    d.say("setup-more", What::Press);
-    d.say("setup-portable", What::Press);
-    d.say("setup-ok", What::Press);
-    assert_eq!(on(&d), ["s1", "s2", "s3", "s4", "hd"]);
-    d.say("setup-take:s4", What::Switch(false));
-    assert_eq!(on(&d), ["s1", "s2", "s3"]);
-    d.say("setup-take:hd", What::Switch(true));
-    assert_eq!(on(&d), ["s1", "s2", "s3", "s4", "hd"]);
-    d.menu.world.installing.as_mut().unwrap().games.free = Some(2 << 30);
-    assert!(story(&d).contains("It does not fit") && d.menu.shown().item("setup-ok".into()).is_some_and(|i| i.locked));
-    d.menu.world.installing.as_mut().unwrap().games.free = Some(48 << 30);
-    d.say("setup-ok", What::Press);
-    assert_eq!(last(&mut d), Some(Install { portable: true }));
-    // the program is there, the games are on their way: nobody has to wait for them
+    assert_eq!(d.asked(|o| *o == Out::Installing(Install)), 1);
     let s = d.menu.world.installing.as_mut().unwrap();
-    (s.part, s.games.now) = (Some(1.0), Some(("s3".into(), 0.4)));
-    assert!(story(&d).contains("The Settlers III"));
-    d.say("setup-skip", What::Press);
-    assert_eq!(last(&mut d), Some(Skip));
-    let s = d.menu.world.installing.as_mut().unwrap();
-    s.games.rows.iter_mut().for_each(|r| r.done = r.tag == "s2");
-    (s.part, s.games.now, s.done, s.aside) = (None, None, Some(Settled::There), Some("/home/anna/old".into()));
-    assert!(story(&d).contains("In its folder, too: The Settlers II.") && story(&d).contains("from before: old"), "{}", story(&d));
+    assert!(s.afresh);
+    (s.part, s.done, s.aside) = (None, Some(Settled::There), Some("/home/anna/old".into()));
+    let text = match d.menu.shown().part("story") {
+        Some(Body::Story { text, .. }) => text.to_string(),
+        _ => panic!("no text"),
+    };
+    assert!(text.contains("from before: old"), "{text}");
     d.say("setup-aside", What::Press);
     assert_eq!(d.asked(|o| *o == Out::ShowFolder("/home/anna/old".into())), 1);
-}
-
-/// With nothing found and nothing from before there is no such question.
-#[test]
-fn nothing_comes_along() {
-    use wusel_menu::SetupStep::Install;
-    let mut d = Desk::new("night", "en", screens()[2].1, sample::full());
-    d.show("setup");
-    d.say("setup-ok", What::Press);
-    assert_eq!(d.asked(|o| *o == Out::Installing(Install { portable: false })), 1);
 }
 
 /// Whoever comes from one of the two builds there were is told once that there is one now, in every

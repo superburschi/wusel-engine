@@ -403,13 +403,9 @@ pub enum EditionStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetupStep {
     /// Another folder.
-    Choose { portable: bool },
+    Choose,
     /// Or bring the installed one up to date.
-    Install { portable: bool },
-    /// It is there, and its games are being copied: go on without the rest of them.
-    Skip,
-    /// Nothing is installed: only for a try.
-    Start,
+    Install,
     /// The installed one, as it is.
     Open,
     /// `all`: with settings and savegames.

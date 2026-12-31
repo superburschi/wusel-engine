@@ -628,7 +628,6 @@ impl Home {
             news_opens: newest::news_open(),
             home: settings::get().original.and_then(|t| gather::game_of(&t)),
             keeping: beside::keeping(false),
-            trying: crate::setup::is_trying(),
             installing: crate::setup::wanted().then(crate::setup::state),
             own_copies: own::offered(),
             edition: wrapping::offered(),
@@ -890,8 +889,7 @@ impl Home {
     /// A picture of the menu of a game, on a thread of its own.
     fn draw_preview(&mut self, pic: Pic, game: &str, ours: bool) {
         let Some(game) = gather::game_of(game) else { return };
-        let size = |m: &wusel_menu::world::MapEntry| m.game == game;
-        let map = self.menu.world.maps.iter().find(|m| size(m)).map(|m| m.path.clone());
+        let map = self.menu.world.maps.iter().filter(|m| m.game == game).find_map(|m| m.path().map(Into::into));
         let (send, made) = std::sync::mpsc::channel();
         let gpu = self.gpu.clone();
         let work = move || match previews::menu(&gpu, game, ours, map) {

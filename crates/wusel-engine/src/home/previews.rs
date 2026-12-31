@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use wusel_input::draw::Image;
 use wusel_match::GameId;
-use wusel_menu::{menu::Menu, usual::Usual, world::World};
+use wusel_menu::{Menu, usual::Usual, world::World};
 use wusel_ui::{
     draw::List,
     geom::Rect,

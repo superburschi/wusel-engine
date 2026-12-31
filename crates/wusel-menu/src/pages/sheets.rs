@@ -813,7 +813,6 @@ impl Menu {
             Then::Wrong(text) => self.report_wrong(ui, &text),
             Then::Source(id) => self.show_source(ui, &id),
             Then::Update => self.take_update(ui),
-            Then::Tried => self.out(if answer == 1 { Out::Quit } else { Out::Install }),
             Then::Offer => self.offer_answered(ui, answer),
             Then::Experiments => self.show_experiments(ui),
             Then::OpenAnyway(campaign, mission) => self.open_anyway(ui, &campaign, &mission, answer == 1),
