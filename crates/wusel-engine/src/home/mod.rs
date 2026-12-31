@@ -1048,7 +1048,7 @@ impl Home {
     /// The game whose pointer the pages have.
     pub fn pointer(&self) -> Option<GameId> {
         match self.look.which {
-            Which::Original(g, ..) | Which::Drawn(g, _) => Some(g),
+            Which::Original(g, ..) | Which::Drawn(g, ..) => Some(g),
             Which::Ours(_) | Which::Stone(_) => None,
         }
     }
@@ -1817,7 +1817,7 @@ impl Home {
             self.left = self.stands_in(gpu, size);
         }
         if !own && behind {
-            let [r, g, b] = [25, 38, 48]; // `BEHIND` on the screen
+            let [r, g, b] = self.look.skin.dark();
             // (whoever reads does not need the match behind it)
             let dark = match self.menu.page() {
                 BESIDE => 0,
@@ -1832,7 +1832,7 @@ impl Home {
         }
         if own {
             // it comes out of the dark and goes back there
-            let [r, g, b] = [25, 38, 48]; // `BEHIND` on the screen
+            let [r, g, b] = self.look.skin.dark();
             let dark = if self.left.is_some() { 0 } else { ((1.0 - light) * 255.0) as u8 };
             list.fill(Rect::new(0.0, 0.0, size.0 as f32, size.1 as f32), 0.0, [r, g, b, dark]);
         }
@@ -1879,8 +1879,9 @@ impl Home {
         self.painted = list.bounds();
         self.paint.time = if self.ui.calm { 0.0 } else { self.clock as f32 };
         self.paint.prepare(&gpu.device, &gpu.queue, size, &list, self.ui.fonts());
-        let [r, g, b, a] = BEHIND;
-        let load = if behind { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }) };
+        // (the card wants it as light, not as it is on the screen)
+        let [r, g, b] = self.look.skin.dark().map(|v| (f64::from(v) / 255.0).powf(2.2));
+        let load = if behind { wgpu::LoadOp::Load } else { wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 }) };
         let mut enc = gpu.device.create_command_encoder(&Default::default());
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("pages"),

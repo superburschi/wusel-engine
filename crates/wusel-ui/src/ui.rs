@@ -1037,7 +1037,7 @@ impl Ui {
 
     /// The application has to draw what is behind the page.
     pub fn live(&self) -> bool {
-        let live = |l: &Layer| matches!(self.backdrop(l), Backdrop::Live | Backdrop::Clear);
+        let live = |l: &Layer| matches!(self.backdrop(l), Backdrop::Live | Backdrop::Clear | Backdrop::Over(_));
         self.layers.iter().rev().find(|l| l.sheet.is_none()).is_none_or(live) || self.leaving.as_ref().is_some_and(|l| live(&l.0))
     }
 
@@ -4173,6 +4173,14 @@ impl Ui {
                 for (pic, t) in seen.of {
                     self.out.cmds.push(Cmd::Picture { pic, at: screen, part, radius: 0.0, tint: faded(WHITE, t) });
                 }
+            }
+        }
+        if let Backdrop::Over(name) = b
+            && let Some(seen) = self.art.look(id(name), self.now, 0.0)
+        {
+            let at = Rect::new(screen.x, screen.y, screen.h * 16.0 / 9.0, screen.h);
+            for (pic, t) in seen.of {
+                self.out.cmds.push(Cmd::Picture { pic, at, part: Rect::new(0.0, 0.0, 1.0, 1.0), radius: 0.0, tint: faded(WHITE, t) });
             }
         }
         if *b != Backdrop::Clear {

@@ -701,7 +701,7 @@ impl Menu {
             _ => self.insert.as_ref().map_or_else(Page::default, |i| i.page(&self.world, &self.say)),
         };
         // (Settlers IV says what something does on its own board, not below it)
-        if self.is_page_of_four() && p.told.take().is_some() && p.part("help").is_none() {
+        if self.is_page_of_four() && !self.is_drawn() && p.told.take().is_some() && p.part("help").is_none() {
             p = p.with("help", Body::Explain(2));
         }
         // a skin may put any slot behind a button: see `behind`
@@ -1237,7 +1237,7 @@ impl Menu {
             return true;
         }
         // (one page for whoever plays and their friends)
-        let name = if name == "people" && self.page() == "start" && self.is_page_of_four() { "profile" } else { name };
+        let name = if name == "people" && self.page() == "start" && self.has_profile() { "profile" } else { name };
         let there = e.what == What::Press && KINDS.contains(&name);
         if there && !(name == "news" && self.tell_news(ui)) {
             self.open(ui, name);

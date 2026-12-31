@@ -6,7 +6,7 @@
 
 use crate::{
     calm::{Calm, DUSK},
-    stuff::{self, CALM, DOWN, Hue, LIT, Made, Mood, Rim, Stuff, plate},
+    stuff::{self, CALM, Glass, Hue, Made, Mood, Rim, Stuff, mix, plate},
 };
 use std::{borrow::Cow, fmt::Write, path::Path};
 use wusel_input::draw::Image;
@@ -22,101 +22,33 @@ use wusel_ui::{
 /// So large is the ground of a page before it begins again, in pixels.
 const PAGE: (u32, u32) = (1344, 832);
 
-/// Colours as they are written in a theme.
+/// The one button a page is about, from its top to its bottom: red, and golden where all others are red.
+fn main(game: GameId) -> (u32, u32) {
+    if game == GameId::S1 { (0xa8_74_1e, 0x7c_50_0e) } else { (0xb0_33_2a, 0x86_1f_17) }
+}
+
+/// Colours as they are written in a theme. Everything is dark, so that what somebody can press is seen at once.
 struct Coat {
-    /// What the pages stand on, and buttons are made of: from its dark to its light places.
+    /// What the pages stand on: from its dark to its light places.
     board: (Made, u32, u32),
-    button: (Made, u32, u32),
-    /// The button a page is about, and what is chosen.
-    main: u32,
-    /// Lists and fields.
-    field: u32,
+    /// A button, at its top and at its bottom.
+    button: (u32, u32),
     /// The metal around all of it: light, middle, dark.
     metal: [u32; 3],
-    /// Around a line of a list.
-    line: u32,
-    round: f32,
-    nails: bool,
     ink: u32,
     note: u32,
     title: u32,
 }
 
-impl Coat {
-    fn rim(&self, wide: f32) -> Rim {
-        let [light, middle, dark] = self.metal.map(hue);
-        Rim { light, middle, dark, wide, round: self.round, nails: self.nails }
-    }
-}
-
 fn coat(game: GameId) -> Coat {
-    match game {
-        GameId::S1 => Coat {
-            board: (Made::Wood(4), 0x43_24_12, 0x86_54_2e),
-            button: (Made::Wood(0), 0x6c_42_22, 0xb0_78_44),
-            main: 0x33_67_1e,
-            field: 0x3a_20_12,
-            metal: [0xd9_a5_66, 0x8c_5a_2e, 0x2c_16_09],
-            line: 0x75_48_24,
-            round: 6.0,
-            nails: true,
-            ink: 0xff_f1_d0,
-            note: 0xe6_cd_a0,
-            title: 0xff_df_7a,
-        },
-        GameId::S2 => Coat {
-            board: (Made::Marble([150.0, 176.0, 140.0]), 0x14_2c_24, 0x2e_54_43),
-            button: (Made::Stone(1.5), 0x5e_4c_28, 0x95_7b_48),
-            main: 0xa0_32_1e,
-            field: 0x12_28_20,
-            metal: [0xe4_cc_8b, 0xa0_85_49, 0x2e_26_10],
-            line: 0x4a_76_62,
-            round: 4.0,
-            nails: true,
-            ink: 0xf8_f4_dc,
-            note: 0xc6_d6_bc,
-            title: 0xf6_e0_96,
-        },
-        GameId::S3 => Coat {
-            board: (Made::Stone(2.0), 0x10_1c_3a, 0x2a_42_72),
-            button: (Made::Stone(1.6), 0x24_40_7c, 0x48_6e_b0),
-            main: 0x85_57_08,
-            field: 0x0b_14_30,
-            metal: [0xf1_d2_7a, 0xb9_8d_32, 0x3b_2a_0c],
-            line: 0x3c_58_98,
-            round: 16.0,
-            nails: false,
-            ink: 0xff_ff_ff,
-            note: 0xc4_d2_f2,
-            title: 0xff_d9_64,
-        },
-        GameId::S4 => Coat {
-            board: (Made::Stone(2.6), 0x2c_30_1a, 0x5c_60_3a),
-            button: (Made::Stone(2.0), 0x4e_48_26, 0x84_79_48),
-            main: 0x8e_2f_1c,
-            field: 0x24_27_14,
-            metal: [0xd8_cd_92, 0x8d_7f_45, 0x26_23_11],
-            line: 0x70_73_44,
-            round: 5.0,
-            nails: true,
-            ink: 0xff_f8_dc,
-            note: 0xdc_d8_b0,
-            title: 0xff_e9_a0,
-        },
-        GameId::Wl => Coat {
-            board: (Made::Wood(5), 0x2c_1c_14, 0x5e_40_2c),
-            button: (Made::Wood(0), 0x5a_3e_28, 0x92_6c_4a),
-            main: 0x2c_5e_84,
-            field: 0x2a_1b_12,
-            metal: [0xc9_a9_7b, 0x7d_5c_39, 0x1c_11_0a],
-            line: 0x6c_50_38,
-            round: 8.0,
-            nails: false,
-            ink: 0xfc_f0_dc,
-            note: 0xdc_c8_a8,
-            title: 0xf6_cf_8c,
-        },
-    }
+    let (board, button, metal, note) = match game {
+        GameId::S1 => ((Made::Wood(4), 0x20_0b_08, 0x36_15_10), (0xa0_2c_22, 0x72_1a_13), [0xe0_b0_6a, 0x9c_70_38, 0x2c_12_09], 0xec_cc_b0),
+        GameId::S2 => ((Made::Wood(4), 0x24_12_06, 0x3a_20_0c), (0xb8_5a_16, 0x8c_3e_0b), [0xec_c0_72, 0xa4_7c_3c, 0x2e_18_08], 0xea_d3_b0),
+        GameId::S3 => ((Made::Wood(4), 0x0a_13_2c, 0x15_24_4c), (0x3a_61_ae, 0x23_43_86), [0xe0_b8_4e, 0xa4_82_30, 0x2b_20_0a], 0xc4_d2_f2),
+        GameId::S4 => ((Made::Wood(4), 0x08_20_0e, 0x13_38_1c), (0x2c_76_38, 0x1a_52_25), [0xdc_c6_7c, 0x9a_86_48, 0x14_22_10], 0xcc_dc_c4),
+        GameId::Wl => ((Made::Wood(5), 0x1e_13_0d, 0x32_21_17), (0x86_60_40, 0x5c_3f_28), [0xc9_a9_7b, 0x8a_68_44, 0x1c_11_0a], 0xdc_c8_a8),
+    };
+    Coat { board, button, metal, ink: 0xff_f6_de, note, title: 0xf3_cf_72 }
 }
 
 fn hue(c: u32) -> Hue {
@@ -133,18 +65,24 @@ pub fn theme(game: GameId) -> String {
         ("panel", ["panel", "", "", ""]),
         ("bar", ["panel", "", "", ""]),
         ("sheet", ["panel", "", "", ""]),
-        ("button", ["button", "button-lit", "main", "button-down"]),
+        ("button", ["button", "button-lit", "button-lit", "button-down"]),
         ("main", ["main", "main-lit", "main-down", "main-down"]),
-        ("tab", ["button", "button-lit", "main", "button-down"]),
-        ("key", ["button", "button-lit", "main", "button-down"]),
-        ("card", ["field", "field-lit", "main", "field"]),
-        ("row", ["field", "field-lit", "main", "field"]),
+        // (what somebody chooses from is dark, and what is chosen looks like a button)
+        ("tab", ["dark", "dark-lit", "button", "button-down"]),
+        ("key", ["button", "button-lit", "button-lit", "button-down"]),
+        ("card", ["field", "field-lit", "button", "field"]),
+        ("row", ["field", "field-lit", "button", "field"]),
         ("field", ["field", "field-lit", "field-lit", "field"]),
+        ("look.dark", ["dark", "dark-lit", "button", "button-down"]),
     ] {
         for (state, picture) in ["", "_focus", "_chosen", "_down"].iter().zip(of).filter(|p| !p.1.is_empty()) {
             _ = writeln!(t, "{name}.picture{state} = coat.{picture}");
         }
-        _ = writeln!(t, "{name}.{edges}\n{name}.edge_scale = {}\n{name}.repeat = both\n{name}.shadow = 0", stuff::SCALE);
+        _ = writeln!(t, "{name}.{edges}\n{name}.edge_scale = {}\n{name}.shadow = 0", stuff::SCALE);
+        // (the others go from light to dark and are stretched)
+        if ["panel", "bar", "sheet", "card", "row", "field"].contains(&name) {
+            _ = writeln!(t, "{name}.repeat = both");
+        }
     }
     for name in ["panel", "sheet"] {
         _ = writeln!(t, "{name}.wide = coat.page\n{name}.wide_dusk = {DUSK}");
@@ -154,13 +92,13 @@ pub fn theme(game: GameId) -> String {
     }
     _ = writeln!(t, "chosen.fill = none\nchosen.ink = {:06x}\nchosen.note = {:06x}", c.ink, c.ink);
     _ = writeln!(t, "accent = {0:06x}\nring_color = {0:06x}", c.title);
-    _ = writeln!(t, "bubble.fill = {:06x}f4\nbubble.line_color = {:06x}\nlook.switch.line_color = {1:06x}\nlook.switch.ink = {:06x}", c.field, c.metal[1], c.ink);
-    // (it lies on the picture of the start page)
-    _ = writeln!(t, "look.version.fill = {0:06x}e6\nlook.version.fill2 = {0:06x}e6\nlook.version.line = 1\nlook.version.line_color = {1:06x}", c.field, c.metal[1]);
-    for name in ["small", "version", "name"] {
+    _ = writeln!(t, "bubble.fill = {:06x}f4\nbubble.line_color = {:06x}\nlook.switch.line_color = {1:06x}\nlook.switch.ink = {:06x}", c.board.1, c.metal[1], c.ink);
+    let line = mix(hue(c.board.1), hue(c.metal[0]), 0.35).map(|v| v as u32);
+    _ = writeln!(t, "look.rule.fill = {0:02x}{1:02x}{2:02x}\nlook.rule.fill2 = {0:02x}{1:02x}{2:02x}", line[0], line[1], line[2]);
+    for name in ["small", "version", "name", "dark"] {
         _ = writeln!(t, "look.{name}.ink = {:06x}\nlook.{name}.note = {0:06x}", c.ink);
     }
-    _ = writeln!(t, "groove.fill = {:06x}\nlevel.fill = {:06x}\nknob.fill = {:06x}\nknob.line_color = {:06x}", c.field, c.main, c.metal[0], c.metal[2]);
+    _ = writeln!(t, "groove.fill = {:06x}\nlevel.fill = {:06x}\nknob.fill = {:06x}\nknob.line_color = {:06x}", c.metal[2], c.button.0, c.metal[0], c.metal[2]);
     _ = writeln!(t, "groove.line = 2\ngroove.line_color = {:06x}\ngrip.fill = {:06x}\ngrip.fill2 = {0:06x}", c.metal[1], c.metal[0]);
     t
 }
@@ -178,54 +116,69 @@ pub fn fonts() -> Vec<(String, Cow<'static, [u8]>)> {
 pub fn ground(game: GameId) -> Image {
     let c = coat(game);
     let seed = seed(game);
-    // (boards make a pattern: a page is of one piece)
-    let one = Made::Wood(0);
-    let kind = if matches!(c.board.0, Made::Wood(_)) { &one } else { &c.board.0 };
-    let stuff = Stuff::new(kind, hue(c.board.1), hue(c.board.2), seed);
-    stuff::page(&stuff.calm(PAGE, Calm { endless: true, seen: 0.75, bright: 0.86 }, seed), &c.rim(6.0), CALM, DUSK)
+    // (boards make a pattern where they begin again: a page is of one piece)
+    let stuff = Stuff::new(&Made::Wood(0), hue(c.board.1), hue(c.board.2), seed);
+    stuff::framed(&stuff.calm(PAGE, Calm { endless: true, seen: 0.75, bright: 0.9 }, seed), DUSK)
 }
 
 fn seed(game: GameId) -> u32 {
     game as u32 * 100 + 7
 }
 
-/// `folder`: where the game is, for its name.
-pub fn pictures(game: GameId, folder: &Path, language: &str) -> Vec<(String, Image)> {
+/// `folder`: where the game is, for its name. `fine`: as [`crate::Original::fine`].
+pub fn pictures(game: GameId, folder: &Path, language: &str, fine: bool) -> Vec<(String, Image)> {
     let c = coat(game);
     let seed = seed(game);
-    let of = |(kind, dark, light): &(Made, u32, u32), seed| Stuff::new(kind, hue(*dark), hue(*light), seed);
     let light = hue(c.metal[0]);
-    let rim = |wide: f32| c.rim(wide);
-    let plain = |c: u32, rough: f32, seed: u32| {
-        let by = |k: f32| hue(c).map(|v| v * k);
-        Stuff::new(&Made::Stone(rough), by(0.78), by(1.14), seed)
+    let board = Stuff::new(&c.board.0, hue(c.board.1), hue(c.board.2), seed);
+    // lists and fields are cut into the page
+    let field = Stuff::new(&Made::Stone(0.3), hue(c.board.1).map(|v| v * 0.52), hue(c.board.1).map(|v| v * 0.66), seed + 80);
+    let thin = |t: f32| {
+        let line = mix(hue(c.board.1), light, t);
+        Rim { light: line, middle: line, dark: hue(c.board.1).map(|v| v * 0.4), wide: 1.6, round: 3.5, nails: false }
     };
-    let (board, button) = (of(&c.board, seed), of(&c.button, seed + 40));
-    let (main, field) = (plain(c.main, 1.2, seed + 60), plain(c.field, 0.6, seed + 80));
-    let thin = |line: Hue| Rim { light: line, middle: line, dark: hue(c.field).map(|v| v * 0.5), wide: 2.0, round: c.round * 0.7, nails: false };
     let mut all: Vec<(String, Image)> = [
-        ("panel", &board, rim(6.0), CALM),
-        ("button", &button, rim(3.0), CALM),
-        ("button-lit", &button, rim(3.0), LIT),
-        ("button-down", &button, rim(3.0), DOWN),
-        ("main", &main, rim(4.0), CALM),
-        ("main-lit", &main, rim(4.0), LIT),
-        ("main-down", &main, rim(4.0), DOWN),
-        ("field", &field, thin(hue(c.line)), Mood { sunk: true, ..CALM }),
-        ("field-lit", &field, thin(light), Mood { bright: 1.5, sunk: true }),
+        ("field", &field, thin(0.3), Mood { sunk: true, ..CALM }),
+        ("field-lit", &field, thin(1.0), Mood { bright: 1.5, sunk: true }),
     ]
     .into_iter()
     .map(|(name, of, rim, mood)| (format!("coat.{name}"), plate(of, &rim, mood)))
     .collect();
+    all.push(("coat.panel".into(), stuff::framed(&board, 0.0)));
+    let solid = |(top, bottom): (u32, u32), by: f32| -> (Glass, Glass) { ((hue(top).map(|v| v * by), 1.0), (hue(bottom).map(|v| v * by), 1.0)) };
+    let glass = |v: f32, much: f32| -> (Glass, Glass) { (([v, v * 0.92, v * 0.8], much), ([0.0; 3], much + 0.1)) };
+    let main = main(game);
+    let quiet = (mix(hue(c.board.1), light, 0.6), 1.0);
+    for (name, of, line, nails) in [
+        ("button", solid(c.button, 1.0), (light, 1.0), true),
+        ("button-lit", solid(c.button, 1.28), (mix(light, [255.0; 3], 0.5), 1.0), true),
+        ("button-down", solid((c.button.1, c.button.0), 0.8), (light, 1.0), true),
+        ("main", solid(main, 1.0), (light, 1.0), true),
+        ("main-lit", solid(main, 1.25), (mix(light, [255.0; 3], 0.5), 1.0), true),
+        ("main-down", solid((main.1, main.0), 0.85), (light, 1.0), true),
+        ("dark", glass(14.0, 0.6), quiet, false),
+        ("dark-lit", glass(60.0, 0.8), (light, 1.0), false),
+    ] {
+        all.push((format!("coat.{name}"), stuff::button(of, line, nails)));
+    }
+    all.push(("coat.shade".into(), stuff::shade()));
+    let (w, h, rgba) = wusel_ui::files::decode(include_bytes!("../../wusel-menu/signs/wusel.webp")).unwrap_or_default();
+    all.push(("coat.sign".into(), Image { w, h, rgba }));
     all.push(("coat.page".into(), ground(game)));
-    all.extend(crate::logo(game, folder, language, false).map(|i| ("coat.logo".into(), i)));
+    all.extend(crate::logo(game, folder, language, fine).map(|i| ("coat.logo".into(), i)));
     all
 }
 
 /// Every page but the first stands as in our other looks, and so does the first of Wusel where it is
 /// plain.
 pub fn arrange(page: &Page, room: &Room, theme: &Theme, named: bool) -> Option<Node> {
-    (&*page.kind == "start").then(|| front::arrange(page, room, theme, named.then(|| id("coat.logo"))))
+    (&*page.kind == "start").then(|| front::arrange(page, room, theme, named.then(|| id("coat.logo")), Some(id("coat.sign"))))
+}
+
+/// What is seen until the match behind the pages is there, and without one.
+pub fn dark(game: GameId) -> [u8; 3] {
+    let c = coat(game);
+    mix(hue(c.board.1), hue(c.board.2), 0.4).map(|v| v as u8)
 }
 
 #[cfg(test)]
@@ -249,9 +202,10 @@ mod tests {
         };
         for game in GAMES {
             let c = coat(game);
-            let all = pictures(game, Path::new(""), "en");
+            let all = pictures(game, Path::new(""), "en", false);
             for (name, i) in &all {
-                if name.ends_with("-lit") && name.contains("button") {
+                // (what is smaller than its rims has nothing written on it, and of glass there is only a rim)
+                if name.ends_with("-lit") && name.contains("button") || i.w <= 80 || i.h <= 80 || ["coat.shade", "coat.sign", "coat.logo"].contains(&&**name) {
                     continue;
                 }
                 let (mut sum, mut n) = ([0.0; 3], 0.0);
@@ -265,7 +219,9 @@ mod tests {
                 let ground = light(sum.map(|v| v / n));
                 for ink in [c.ink, if name.contains("panel") || name.contains("page") { c.note } else { c.ink }] {
                     let contrast = (light(hue(ink)) + 0.05) / (ground + 0.05);
-                    assert!(contrast >= 4.5, "{game:?} {name}: {contrast:.1}");
+                    // (what lies under the pointer is lighter, and its letters are large)
+                    let least = if name.ends_with("-lit") { 3.0 } else { 4.5 };
+                    assert!(contrast >= least, "{game:?} {name}: {contrast:.1}");
                 }
             }
         }

@@ -64,6 +64,17 @@ pub struct Page {
     /// A page that is a window: how far to the right and down in what is free it stands, 0 to 1.
     /// `None`: in the middle.
     pub spot: Option<(f32, f32)>,
+    /// The page that takes the place of this one when somebody goes on or back: what both are about, their entries, has
+    /// the same place and the same width on them, or another button is under the pointer than one meant to press.
+    pub alike: Option<Alike>,
+}
+
+/// See [`Page::alike`].
+#[derive(Clone)]
+pub struct Alike {
+    pub page: Rc<Page>,
+    /// That one says where the entries stand, and this one follows.
+    pub leads: bool,
 }
 
 /// See [`Page::about`].
@@ -230,6 +241,8 @@ pub struct Entry {
     pub changed: bool,
     /// Visible, but nobody can change it now.
     pub off: bool,
+    /// Of a choice: a bit for each of its names that cannot be had now ([`Node::shut`](crate::node::Node::shut)).
+    pub shut: u16,
     /// Of a slider: how finely its number can be typed, where that is finer than its steps (else 0).
     pub fine: f32,
     /// Takes the change back, and what this one says. The button is there while it is `changed`; lines
@@ -507,7 +520,7 @@ impl Value {
 
 impl Entry {
     pub fn new(id: impl Into<Id>, name: &str, help: &str, value: Value) -> Entry {
-        Entry { id: id.into(), name: name.into(), help: help.into(), value, changed: false, off: false, leads: false, fine: 0.0, undo: None, mark: None, note: "".into(), folds: None }
+        Entry { id: id.into(), name: name.into(), help: help.into(), value, changed: false, off: false, shut: 0, leads: false, fine: 0.0, undo: None, mark: None, note: "".into(), folds: None }
     }
 }
 
