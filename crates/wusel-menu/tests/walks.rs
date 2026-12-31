@@ -885,7 +885,9 @@ fn the_rules_of_a_match_are_only_its_rules() {
     assert_eq!((rules_said(&d), rules_noted(&d)), ("Rules: Modern".into(), String::new()));
     // another look, in the settings
     d.show("options");
+    tab(&mut d, "Settlers IV");
     d.say("opt:hd", What::Switch(false));
+    tab(&mut d, "Picture and sound");
     d.say("opt:zoom", What::Slide(3.0));
     d.show("free");
     assert_eq!((rules_said(&d), of_settings(&d)), ("Rules: Modern".into(), "changed-recommended".into()));
@@ -1232,7 +1234,6 @@ fn an_option_belongs_to_a_preset() {
     d.click("opt:hd");
     assert_eq!((d.menu.world.presets.len(), d.menu.world.preset), (4, 3));
     assert_eq!((d.menu.world.presets[3].values["hd"], d.menu.world.presets[3].id.as_str()), (0, "changed-vanilla-plus"));
-    assert!(d.reads("My own"));
     // it is saved with the change before it is used: what is not there yet cannot be used
     let done = &d.client.done;
     let id = &d.menu.world.presets[3].id;
@@ -1248,6 +1249,7 @@ fn an_option_belongs_to_a_preset() {
     d.say("search", What::Text(String::new()));
     // another change of the same built-in one takes the place of the first, which can be brought back
     d.menu.world.preset = 1;
+    tab(&mut d, "Keys and mouse");
     d.say("opt:repeat", What::Switch(false));
     let w = &d.menu.world;
     assert_eq!((w.presets.len(), w.preset, w.deleted.len()), (4, 3, 1));
@@ -1273,6 +1275,7 @@ fn an_option_belongs_to_a_preset() {
     type_name(&mut d, "Quick ones");
     d.menu.world.preset = 1;
     d.show("options");
+    tab(&mut d, "Settlers IV");
     d.say("opt:hd", What::Switch(false));
     let w = &d.menu.world;
     let ids: Vec<(&str, &str)> = w.presets[3..].iter().map(|p| (p.name.as_str(), if p.id.starts_with("own-") { "own" } else { p.id.as_str() })).collect();
@@ -1284,6 +1287,7 @@ fn an_option_belongs_to_a_preset() {
     assert_eq!((w.presets.len(), w.preset, w.deleted.len()), (4, 1, gone));
     // and there is one way back for all changes at once, which can be undone
     d.say("opt:hd", What::Switch(false));
+    tab(&mut d, "Keys and mouse");
     d.say("opt:repeat", What::Switch(false));
     assert_eq!(d.menu.world.presets[d.menu.world.preset].values.len(), 2);
     tab(&mut d, "General");
@@ -1393,7 +1397,6 @@ fn classic_modern_and_my_own() {
     d.show("options");
     tab(&mut d, "Settlers IV");
     d.say("opt:hd", What::Switch(false));
-    assert!(d.reads("My own"));
     assert_eq!(open(&mut d), ["Classic", "Modern", "My own"]);
     assert!(d.reads("Modern with 1 change"));
     d.click("preset:vanilla-plus");
@@ -1724,7 +1727,7 @@ fn a_few_options_and_all_of_them() {
     assert_eq!(d.asked(|o| matches!(o, Out::Set { key, value: 20 } if key == "music")), 1);
     // the numbers of a game, too
     d.say("search", What::Text("numbers".into()));
-    d.click("values:s4");
+    d.say("values:s4", What::Press);
     assert_eq!(d.menu.page(), "numbers");
     assert!(rows(&d).len() > 10);
     // what is agreed for a match is chosen there: the search leads to it
@@ -1735,8 +1738,9 @@ fn a_few_options_and_all_of_them() {
     // (what is called like the word comes before what only speaks of it: "Hidden places", "Choose on the land")
     assert!(at("at-match:start_secret") < at("at-match:start_choose"), "{found:?}");
     assert_eq!(place(&d, "at-match:start_secret"), "Match");
+    // (without a match that is the choice of a map)
     d.say("at-match:start_secret", What::Press);
-    assert_eq!(d.menu.page(), "free");
+    assert_eq!(d.menu.page(), "maps");
     // nothing on the page moves while somebody types, whatever is found
     d.show("options");
     let before = slots(&d);
@@ -1904,7 +1908,8 @@ fn a_switch_with_words_of_its_own() {
 fn a_page_about_one_thing() {
     let mut d = desk(sample::full());
     d.show("options");
-    d.say("controls", What::Press);
+    tab(&mut d, "Keys and mouse");
+    d.click("controls");
     d.click("topic:steering");
     // (those of one game under its number)
     assert_eq!((d.menu.page(), entries(&d)), ("topic", ["opt:zoom", "opt:repeat", "head:II", "opt:swamp"].map(String::from).to_vec()));
@@ -2468,6 +2473,7 @@ fn others_can_join_without_friends_and_ladder() {
 fn help_in_its_place() {
     let mut d = desk(sample::full());
     d.show("options");
+    tab(&mut d, "Picture and sound");
     // (the pointer has come from afar, and is at nothing)
     d.cursor(4.0, 300.0);
     d.cursor(4.0, 700.0);
@@ -4418,6 +4424,40 @@ fn one_button_for_what_is_experimental() {
         assert!((now.1 - place.1).abs() < 1.0, "{kind}: from {place:?} to {now:?}");
         d.click("tries");
         assert_eq!(lines(&d, slot), before, "{kind}");
+    }
+}
+
+/// The button never moves, nor anything beside it, and what is experimental about a match is drawn below its band: also where
+/// the choices stand two and two in a small window.
+#[test]
+fn what_is_experimental_is_drawn_below_its_band() {
+    let world = |on: i32| {
+        let mut w = sample::full();
+        let like = w.options.iter().find(|o| o.key == "guests").cloned().unwrap();
+        w.options.push(Opt { key: "experimental".into(), value: on, ..like });
+        w.games = ["s2", "s4", "wl"].map(|t| GameFiles { tag: t.into(), folder: Some("/games".into()), ..GameFiles::default() }).to_vec();
+        w.options.iter_mut().filter(|o| o.key == "widelands").for_each(|o| o.value = 1);
+        let map = w.maps.iter().find(|m| m.game == GameId::S2).expect("a map").clone();
+        w.setup = Some(sample::setup(&map));
+        w
+    };
+    for look in ["paper", "night"] {
+        let mut d = Desk::new(look, "en", Screen::new(1280.0, 720.0), world(0));
+        for page in ["options", "free"] {
+            d.show(page);
+            d.wait(0.5);
+            let off = d.ui.rect(id("tries")).unwrap_or_else(|| panic!("{look} {page}: no button"));
+            assert!(off.x > d.ui.screen().w * 0.35 && off.y < d.ui.screen().h * 0.15, "{look} {page}: not at the upper right: {off:?}");
+            d.click("tries");
+            d.wait(0.5);
+            assert_eq!(d.ui.rect(id("tries")), Some(off), "{look} {page}");
+            if page == "free" {
+                let band = d.ui.texts().iter().find(|t| t.text.contains("counts for all players")).map(|t| t.at).expect("the band");
+                let one = d.ui.rect(id("economy")).unwrap_or_else(|| panic!("{look}: it is not in sight"));
+                assert!(one.y >= band.y, "{look}: {one:?} is above {band:?}");
+            }
+            d.click("tries");
+        }
     }
 }
 

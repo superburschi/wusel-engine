@@ -1429,7 +1429,6 @@ page-strict-campaigns-help = Все кампании с ошибками и ог
 page-options-changed-help = Что ты изменил, и как вернуть каждое назад.
 page-options-look = Стиль
 page-options-look-help = Как выглядит единый интерфейс.
-page-options-keys = Клавиши и кнопки
 page-topic-steering = Прочее управление
 page-topic-steering-help = Прокрутка у края, указатель, геймпад и сенсорный экран.
 page-options-search = Искать везде

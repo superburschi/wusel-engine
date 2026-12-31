@@ -11,7 +11,7 @@ use crate::{
     world::*,
 };
 use super::{TAGS, rest::{MANNERS, OLD_MENU}, shelf::is_strict};
-use std::{cell::Cell, collections::BTreeSet, rc::Rc};
+use std::{cell::Cell, rc::Rc};
 use wusel_input::action::Action;
 use wusel_match::{GameId, setup::{Setup, Tribe}};
 use wusel_options::{balances::own_changes, shared};
@@ -109,8 +109,8 @@ impl Menu {
     pub(crate) fn with_tries(&self, p: Page) -> Page {
         let Some(on) = self.switched("experimental") else { return p };
         let help = self.world.options.iter().find(|o| o.key == "experimental").map_or(String::new(), |o| self.option_help(o, 1));
-        let name = self.t(if on { "tries-on" } else { "tries-off" });
-        let one = Item { rank: Rank::Small, sign: Some(Sign::Trial), help: help.into(), ..Item::new(self.id(TRIES), &name) };
+        let [name, other] = if on { ["tries-on", "tries-off"] } else { ["tries-off", "tries-on"] }.map(|k| self.t(k));
+        let one = Item { note: other.into(), rank: Rank::Small, sign: Some(Sign::Trial), help: help.into(), ..Item::new(self.id(TRIES), &name) };
         p.with(TRIES, Body::Items(Items { chosen: on.then_some(0), ..Items::new("tries-one", vec![one]) }))
     }
 
@@ -815,7 +815,12 @@ impl Menu {
             }
         }
         let mut all: Vec<(bool, usize, Entry)> = Vec::new();
-        let named = |e: &Entry| !Menu::fits(text, &[&e.name]);
+        // (also by what is chosen: "Landscape: like the map")
+        let chosen = |e: &Entry| match &e.value {
+            Value::Choice { names, at } | Value::Few { names, at } => names.get(*at).map(|n| n.to_string()).unwrap_or_default(),
+            _ => String::new(),
+        };
+        let named = |e: &Entry| !Menu::fits(text, &[&e.name, &chosen(e)]);
         for o in hits {
             let (n, _) = self.place_of(o);
             all.extend(self.found_lines(o).into_iter().map(|e| (named(&e), n, e)));
@@ -915,7 +920,7 @@ impl Menu {
     }
 
     fn keys_entry(&self) -> Entry {
-        self.opener("controls", &self.t("options-keys"), &self.t("controls-help"))
+        self.opener("controls", &self.t("controls"), &self.t("controls-help"))
     }
 
     /// What stands in a place, under its headings.

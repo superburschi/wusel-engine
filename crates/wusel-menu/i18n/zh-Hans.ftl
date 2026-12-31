@@ -1408,7 +1408,6 @@ page-strict-campaigns-help = 所有战役都保留原版的错误和限制。关
 page-options-changed-help = 你改动过的内容，每一项都可以恢复。
 page-options-look = 风格
 page-options-look-help = 统一界面的外观。
-page-options-keys = 按键和按钮
 page-topic-steering = 其他操作
 page-topic-steering-help = 边缘滚动、鼠标指针、手柄和触摸。
 page-options-search = 搜索所有选项

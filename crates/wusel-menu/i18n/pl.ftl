@@ -1430,7 +1430,6 @@ page-strict-campaigns-help = Wszystkie kampanie z błędami i ograniczeniami ory
 page-options-changed-help = To, co zmieniono, i jak to przywrócić.
 page-options-look = Styl
 page-options-look-help = Jak wygląda interfejs do wszystkich gier.
-page-options-keys = Klawisze i przyciski
 page-topic-steering = Inne sterowanie
 page-topic-steering-help = Przewijanie przy krawędzi, wskaźnik, kontroler i dotyk.
 page-options-search = Znajdź opcję

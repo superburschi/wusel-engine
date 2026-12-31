@@ -1421,7 +1421,6 @@ page-strict-campaigns-help = Toutes les campagnes avec les erreurs et les limite
 page-options-changed-help = Ce que tu as modifié, chaque point avec son retour en arrière.
 page-options-look = Style
 page-options-look-help = L’aspect de l’interface commune à tous les jeux.
-page-options-keys = Touches et boutons
 page-topic-steering = Autres commandes
 page-topic-steering-help = Défilement au bord, pointeur, manette et écran tactile.
 page-options-search = Chercher partout

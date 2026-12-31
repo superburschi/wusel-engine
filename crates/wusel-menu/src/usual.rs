@@ -1199,7 +1199,7 @@ fn settings(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
     let side = (room.w * 0.22).clamp(300.0, 380.0);
     let beside = !left.is_empty();
     let w = if beside { room.w - side - 28.0 } else { room.w } - BAR;
-    let list = parts.take("main").map(|p| if let Body::Options(all) = &p.body { skin::settings(all, w) } else { skin::part(&p.body, room) });
+    let list = parts.take("main").map(|p| if let Body::Options(all) = &p.body { skin::settings(all, w, room) } else { skin::part(&p.body, room) });
     let list = scroll("options", list.unwrap_or_else(space)).fill();
     if beside {
         out.push(row(vec![column(left).gap(10.0).width(Len::Units(side)).tall(), list]).gap(28.0).fill());

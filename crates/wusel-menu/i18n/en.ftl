@@ -1420,7 +1420,6 @@ page-strict-campaigns-help = All campaigns with the mistakes and limits of the o
 page-options-changed-help = What you have changed, each with its way back.
 page-options-look = Style
 page-options-look-help = What the interface for all games looks like.
-page-options-keys = Keys and buttons
 page-topic-steering = Other controls
 page-topic-steering-help = Scrolling at the edge, pointer, controller and touch.
 page-options-search = Find an option

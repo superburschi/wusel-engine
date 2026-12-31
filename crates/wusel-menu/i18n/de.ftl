@@ -1419,7 +1419,6 @@ page-strict-campaigns-help = Alle Kampagnen mit den Fehlern und Grenzen des Orig
 page-options-changed-help = Was du geändert hast, jedes mit dem Weg zurück.
 page-options-look = Stil
 page-options-look-help = Wie die einheitliche Oberfläche aussieht.
-page-options-keys = Tasten und Knöpfe
 page-topic-steering = Weitere Steuerung
 page-topic-steering-help = Scrollen am Rand, Mauszeiger, Controller und Finger.
 page-options-search = Alles durchsuchen

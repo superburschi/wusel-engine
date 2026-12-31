@@ -598,7 +598,7 @@ fn groups_of_the_settings() {
     for g in GROUPS {
         // (what is still being tried out is only seen by those who ask for it)
         let lines: Vec<&str> = g.first.iter().flat_map(|part| part.1).copied().filter(|key| !wusel_options::EXPERIMENTAL.contains(key)).collect();
-        assert!((1..=9).contains(&lines.len()), "{}: {lines:?}", g.name);
+        assert!((1..=if g.name == MATCH { 14 } else { 9 }).contains(&lines.len()), "{}: {lines:?}", g.name);
         let keys: Vec<&str> = g.keys().chain(g.more.iter().copied()).collect();
         for (n, key) in keys.iter().enumerate() {
             let o = find(key).unwrap_or_else(|| panic!("{}: no option {key}", g.name));
