@@ -404,8 +404,9 @@ impl Scene {
             self.ui.leave_modes();
         } else if self.ui.casting() && self.touch_ui {
             // a finger has no right button
-            self.cast(at);
-            self.ui.leave_modes();
+            if self.cast(at) {
+                self.ui.leave_modes();
+            }
         } else if let Some(btype) = self.ui.selected_building.or(building) {
             let at = self.aimed(btype, at);
             if let Some(at) = self.tapped(btype, at) {
@@ -514,9 +515,10 @@ impl Scene {
     fn order_at(&mut self, at: Pos, held: Mods) -> bool {
         let casting = self.ui.casting();
         if casting && !held.alt {
-            self.cast(at);
-            // (one more click would cast it once more; with Shift that is what somebody wants)
-            if !held.shift && crate::options::on("priests_apart") {
+            let goes = self.cast(at);
+            // (one more click would cast it once more; with Shift that is what somebody wants. One that does not go stays
+            // chosen, for another place or a little later)
+            if goes && !held.shift && crate::options::on("priests_apart") {
                 self.leave_modes();
             }
             return true;
@@ -524,8 +526,8 @@ impl Scene {
         (!casting && self.leave_modes()) || self.order_units(at, held)
     }
 
-    /// The nearest of the selected priests casts the chosen spell, the shamans theirs.
-    fn cast(&mut self, at: Pos) {
+    /// The nearest of the selected priests casts the chosen spell, the shamans theirs. False: as it is now nobody can.
+    fn cast(&mut self, at: Pos) -> bool {
         let g = self.session.game();
         let of = |stype: u16| {
             let mut ids: Vec<(i32, Id)> = Vec::new();
@@ -538,13 +540,20 @@ impl Scene {
             ids
         };
         if let Some(spell) = self.ui.shaman_cast {
-            for (_, shaman) in of(wusel_game::dark::SHAMAN) {
+            let shamans = of(wusel_game::dark::SHAMAN);
+            let goes = shamans.iter().any(|s| g.shaman_can_cast(s.1, spell, at));
+            for (_, shaman) in shamans {
                 self.player_command(Command::DarkShamanCast { shaman, spell, at });
             }
+            goes
         } else if let Some(spell) = self.ui.spell
             && let Some(&(_, priest)) = of(wusel_game::military::PRIEST).first()
         {
+            let goes = g.can_cast(priest, spell, at);
             self.player_command(Command::CastSpell { priest, spell, at });
+            goes
+        } else {
+            false
         }
     }
 

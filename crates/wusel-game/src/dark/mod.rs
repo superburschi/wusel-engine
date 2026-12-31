@@ -227,6 +227,17 @@ pub enum ShamanSpell {
     Teleport,
 }
 
+impl ShamanSpell {
+    /// By its number in [`Command::DarkShamanCast`].
+    pub fn of(spell: u8) -> ShamanSpell {
+        match spell {
+            2 => ShamanSpell::Rot,
+            7 => ShamanSpell::Teleport,
+            _ => ShamanSpell::Enslave,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Shaman {
     pub uid: u32,
@@ -457,12 +468,7 @@ impl Game {
             &Command::DarkFly { kopter, to } => self.kopter_fly(kopter, to),
             &Command::DarkUnload { kopter } => self.kopter_unload(kopter),
             &Command::DarkShamanCast { shaman, spell, at } => {
-                let s = match spell {
-                    2 => ShamanSpell::Rot,
-                    7 => ShamanSpell::Teleport,
-                    _ => ShamanSpell::Enslave,
-                };
-                self.shaman_order(shaman, s, at);
+                self.shaman_order(shaman, ShamanSpell::of(spell), at);
             }
             _ => {}
         }
