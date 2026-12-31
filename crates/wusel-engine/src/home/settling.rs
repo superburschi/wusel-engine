@@ -154,7 +154,7 @@ impl Home {
     pub(super) fn go_on_copying(&mut self) {
         for t in wanted(COPIES) {
             let Some(game) = gather::game_of(&t) else { continue };
-            if self.takes_copy(game) {
+            if self.takes_copy(game) && !own::lacks_rest(game) {
                 want(COPIES, &t, false);
             } else if self.copy_one(game) {
                 return;
@@ -166,7 +166,8 @@ impl Home {
     pub(super) fn copied(&mut self, stopped: bool) {
         let now = self.menu.world.own_copies.as_ref().and_then(|c| c.now.as_ref()).map(|n| n.0.clone());
         if let Some(t) = now.filter(|_| !stopped) {
-            want(COPIES, &t, false);
+            // (the HD graphics come with their game)
+            want(COPIES, if t == HD { tag(GameId::S4) } else { &t }, false);
         }
     }
 

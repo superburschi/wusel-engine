@@ -411,6 +411,12 @@ pub(super) fn has_copy(game: GameId) -> bool {
     our_copy(game).is_some()
 }
 
+/// The game itself was copied, but the program ended while its HD graphics were: they are still to come.
+pub(super) fn lacks_rest(game: GameId) -> bool {
+    let begun = || plan(HD).is_some_and(|p| p.begun(&home::copies(), title(HD)) > 0);
+    game == GameId::S4 && our_copy(game).is_some_and(|c| !hd_of(&c).exists()) && begun()
+}
+
 /// What copying a game takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Need {
@@ -444,6 +450,15 @@ static COPYING: AtomicBool = AtomicBool::new(false);
 /// This game, and its graphics if they are in its folder and there is room for both.
 fn copy_game(game: GameId, at: &AtomicUsize, watch: &Watch, tell: &Sender<News>) -> Result<()> {
     let tag = tag(game).to_owned();
+    if lacks_rest(game) {
+        let rest = plan(HD).ok_or(ErrorKind::NotFound)?;
+        let left = rest.bytes().saturating_sub(rest.begun(&home::copies(), title(HD)));
+        if carry::room(&home::copies()).is_some_and(|free| free < left + SPARE) {
+            return Err(ErrorKind::StorageFull.into());
+        }
+        _ = tell.send(News::Begun(vec![HD.into()], rest.bytes()));
+        return copy_all(&[HD.to_owned()], at, watch, tell);
+    }
     let hd = plan(HD).filter(|_| game == GameId::S4).map_or(0, |p| p.bytes());
     let need = need(game).ok_or(ErrorKind::NotFound)?;
     let free = need.free.unwrap_or(u64::MAX);
@@ -561,7 +576,7 @@ impl Home {
     /// Makes our copy of this game in the background, or goes on with one that was begun. False if there is nothing to copy, or
     /// nobody has said that they have bought it ([`confirm`]).
     pub(super) fn copy_one(&mut self, game: GameId) -> bool {
-        let wanted = is_confirmed(game) && !stands_alone(game) && !has_copy(game) && !originals(game).is_empty();
+        let wanted = is_confirmed(game) && !stands_alone(game) && (lacks_rest(game) || !has_copy(game) && !originals(game).is_empty());
         let Some(c) = self.menu.world.own_copies.as_mut().filter(|_| wanted) else { return false };
         // (one after the other)
         if self.owning.is_some() || COPYING.swap(true, Ordering::Relaxed) {

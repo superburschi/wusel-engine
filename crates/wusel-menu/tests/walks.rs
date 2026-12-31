@@ -3815,8 +3815,12 @@ fn which_landscape_is_asked_once() {
     for n in 0..4 {
         let mut d = came(world(true), "s4");
         assert_eq!(d.menu.page(), "landscape");
-        assert!(d.reads("Which landscape?") && d.reads("at any time") && d.menu.shown().back.is_none());
+        assert!(d.reads("Landscape") && d.reads("at any time") && d.menu.shown().back.is_none());
         d.click(&format!("ground:{n}"));
+        d.wait(0.5);
+        // (it is chosen, and the large button goes on)
+        assert_eq!(d.menu.page(), "landscape");
+        d.click("settle-ok");
         d.wait(0.5);
         assert_eq!((d.menu.page(), d.menu.world.ground_is_open, d.asked(set(n))), ("start", false, 1));
         // nothing leads back to it, and nobody is asked again
@@ -3973,6 +3977,7 @@ fn one_game_has_its_own_menu_at_once() {
     assert_eq!(d.menu.page(), "landscape");
     assert_eq!(d.asked(|o| matches!(o, Out::Original(_) | Out::Set { .. } | Out::Welcomed)), 0);
     d.click("ground:2");
+    d.click("settle-ok");
     d.wait(0.5);
     assert_eq!((d.menu.page(), d.menu.world.only, welcomed(&d)), ("start", Some(GameId::S4), 0));
     assert!(d.menu.world.first && d.menu.shown().back.is_none() && d.menu.tells_own_doings());
@@ -5455,6 +5460,7 @@ fn the_program_sets_itself_up() {
     d.say("setup-ok", What::Press);
     assert_eq!(last(&mut d), Some(Install));
     assert!(d.menu.shown().item("setup-start".into()).is_none() && d.menu.shown().item("setup-portable".into()).is_none(), "there is one way");
+    d.say("setup-more", What::Press);
     // a newer version than the one in this file is offered instead of it, and nobody has to take it
     assert!(!d.reads("is out"));
     d.menu.world.installing.as_mut().unwrap().newest = Some(("99.0".into(), 90 << 20));
