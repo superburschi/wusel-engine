@@ -26,8 +26,6 @@ const NEARER: f32 = 1.15;
 /// Whoever holds a key that shows something so long wants to see it only while they hold it.
 const LOOK: std::time::Duration = std::time::Duration::from_millis(400);
 
-/// Whoever holds Ctrl and the like so long and does nothing with it looks for what there is.
-const WONDERS: std::time::Duration = std::time::Duration::from_millis(900);
 
 /// What a button, or a key in its place, began and goes on until it is let go.
 #[derive(Clone, Debug)]
@@ -115,8 +113,6 @@ pub(crate) fn glide(r: &mut Running, seconds: f32) {
 #[derive(Default)]
 pub struct Known {
     keys: Option<(u32, bool, Keys)>,
-    /// Which keys are held that change what others do, since when, and whether one was used.
-    held: Option<(key::Mods, std::time::Instant, bool)>,
     /// What is written on the keys, as far as they have been pressed.
     labels: key::Labels,
 }
@@ -129,44 +125,6 @@ impl Known {
     pub fn keys(&self) -> Option<&Keys> {
         self.keys.as_ref().map(|k| &k.2)
     }
-
-    /// Something was done with what is held.
-    fn used(&mut self) {
-        if let Some(h) = &mut self.held {
-            h.2 = true;
-        }
-    }
-}
-
-/// Shift, Ctrl or Alt went down or up.
-pub(crate) fn mods_changed(r: &mut Running) {
-    let now = mods(r);
-    let before = r.known.held.filter(|_| now != key::Mods::NONE);
-    // (what is there already goes on with one more of them)
-    let since = before.map(|h| h.1).filter(|t| t.elapsed() >= WONDERS).unwrap_or_else(std::time::Instant::now);
-    r.known.held = (now != key::Mods::NONE).then_some((now, since, before.is_some_and(|h| h.2)));
-}
-
-/// Shows what goes with the keys that are held, once they have been held for a while.
-pub(crate) fn explain_held(r: &mut Running) {
-    let held = r.known.held.filter(|h| !h.2 && h.1.elapsed() >= WONDERS).map(|h| h.0);
-    let free = r.begun.is_empty() && !r.is_split() && !home::over::is_open(r) && options::on("held_help");
-    let Some(sc) = r.scene.as_mut() else { return };
-    let Some(mods) = held.filter(|_| free && !sc.wants_text() && !sc.only_land) else { return sc.ui.beside_held = None };
-    if sc.ui.beside_held.as_ref().is_some_and(|b| b.mods == mods) {
-        return;
-    }
-    let known = keys(r).clone();
-    if let Some(sc) = r.scene.as_mut() {
-        show_held(sc, &known, mods, &r.known.labels);
-    }
-}
-
-/// What goes with these keys now stands in a corner of the match.
-pub(crate) fn show_held(sc: &mut Scene, keys: &Keys, mods: key::Mods, labels: &key::Labels) {
-    let (units, house) = (!sc.ui.units.is_empty(), sc.ui.building_shown().is_some());
-    let (title, rows) = home::controls::beside_held(keys, mods, units, house, labels);
-    sc.ui.beside_held = Some(crate::ui::held::BesideHeld { mods, title, rows });
 }
 
 /// What is bound in this match.
@@ -215,7 +173,6 @@ pub(crate) fn key_down(r: &mut Running, el: &ActiveEventLoop, e: &KeyEvent) {
     let inputs = key_inputs(e);
     let (space, held) = (e.physical_key == PhysicalKey::Code(KeyCode::Space), mods(r));
     if !inputs.iter().any(|i| matches!(i, Input::Key(k) if key::Mods::of(*k) != key::Mods::NONE)) {
-        r.known.used();
     }
     if held == key::Mods::NONE && let Some((k, Some(ch))) = pressed(e) {
         r.known.labels.learn(k, ch);
@@ -294,7 +251,6 @@ pub(crate) fn let_go(r: &mut Running) {
             sc.turn_shown(a);
         }
     }
-    r.known.held = None;
     if let Some(sc) = r.scene.as_mut() {
         sc.mil.drag_box = None;
     }
@@ -311,7 +267,6 @@ pub(crate) fn mouse(r: &mut Running, el: &ActiveEventLoop, state: ElementState, 
         }
         return;
     }
-    r.known.used();
     let start = match (fixed, button) {
         (Some(_), MouseButton::Left) => Start { select: true, ..Start::default() },
         (Some(_), MouseButton::Right) => Start { order: true, drag: true, ..Start::default() },
@@ -463,7 +418,6 @@ pub(crate) fn wheel(r: &mut Running, el: &ActiveEventLoop, delta: MouseScrollDel
         MouseScrollDelta::LineDelta(x, y) => (-x, y),
         MouseScrollDelta::PixelDelta(p) => (-p.x as f32 / 50.0, p.y as f32 / 50.0),
     };
-    r.known.used();
     if fixed {
         return zoom(r, dy, false);
     }
