@@ -205,8 +205,7 @@ impl NetUi {
     /// something else reaches.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
-        &mut self,
-        session: &Session,
+        &self,
         rows: &[String],
         text: &mut TextRenderer,
         device: &wgpu::Device,
@@ -214,7 +213,6 @@ impl NetUi {
         atlas: &mut crate::sprite::Atlas,
         batch: &mut crate::sprite::Batch,
         w: u32,
-        h: u32,
         below: f32,
     ) {
         let (x, mut y) = (CHAT.0, CHAT.1 + below);
@@ -222,38 +220,21 @@ impl NetUi {
             text.draw(device, queue, atlas, batch, row, FONT, [x, y, w as f32 - x - 20.0, LINE], Align::Left, true, false);
             y += LINE;
         }
-        // achievements just unlocked
+    }
+
+    /// What everybody should see in the middle of the screen, and how far down: achievements just unlocked, and that the
+    /// match pauses.
+    pub fn notices(&mut self, session: &Session, h: u32) -> Vec<(String, f32)> {
+        let mut all = Vec::new();
         self.toasts.retain(|(_, t)| t.elapsed() < Duration::from_secs(6));
         for (i, (name, _)) in self.toasts.iter().enumerate() {
-            let line = tr!("achievement-unlocked", name = name.as_str());
-            text.draw(
-                device,
-                queue,
-                atlas,
-                batch,
-                &line,
-                1,
-                [0.0, h as f32 * 0.12 + i as f32 * 30.0, w as f32, 30.0],
-                Align::Center,
-                true,
-                false,
-            );
+            all.push((tr!("achievement-unlocked", name = name.as_str()), h as f32 * 0.12 + i as f32 * 44.0));
         }
         // (the bar of the time lies there, and its buttons say so)
         if self.paused(session) && !session.is_turning() {
-            text.draw(
-                device,
-                queue,
-                atlas,
-                batch,
-                &tr!("game-paused"),
-                1,
-                [0.0, h as f32 * 0.2, w as f32, 30.0],
-                Align::Center,
-                true,
-                false,
-            );
+            all.push((tr!("game-paused"), h as f32 * 0.2));
         }
+        all
     }
 }
 

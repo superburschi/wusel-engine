@@ -16,6 +16,8 @@ pub(crate) const QUIET: [u8; 3] = [0xc9, 0xc3, 0xa9];
 /// The name of a thing, and what one should notice.
 pub(crate) const NAME: [u8; 3] = [0xff, 0xe7, 0xa3];
 pub(crate) const NOTICE: [u8; 3] = [0xff, 0xd9, 0x8a];
+/// That somebody has cheats: the only red over a match beside an attack.
+pub(crate) const CHEATS: [u8; 3] = [0xff, 0x5a, 0x48];
 /// How dark the ground of a label is. (Light is mixed, not the numbers of colours: for the eye this is three quarters.)
 const DARK: u8 = 0xf0;
 

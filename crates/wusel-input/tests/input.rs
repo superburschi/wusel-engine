@@ -1097,3 +1097,25 @@ fn a_frame_is_cheap() {
     // a generous limit for slow and busy machines
     assert!(each < 5.0, "{each} ms");
 }
+
+/// Two keys for the graphics are gone since 0.5.5294. A file that has some for them keeps all others, and its lines.
+#[test]
+fn keys_that_are_gone_do_no_harm() {
+    use wusel_input::action::{Action, Actions, Context};
+    use wusel_input::chord::Chord;
+    use wusel_input::controls::{Controls, Whose};
+    use wusel_input::defaults::{Game, Profile};
+    let text = "controls = 3\nall.keys.match.next_look = KeyN\ns4.keys.match.previous_look = Shift+KeyN\ns4.keys.match.pause = F2\nall.keys.match.switch_look = F4\n";
+    let actions = Actions::new();
+    let mut c = Controls::parse(text);
+    let b = c.bindings(Profile::new(Game::S4), &actions);
+    let has = |action, key: &str| b.chords(Context::Match, action).contains(&Chord::parse(key).unwrap());
+    assert!(has(Action::Pause, "F2") && has(Action::SwitchLook, "F4"));
+    c.store(&b, &actions, Whose::Game);
+    let sorted = |text: &str| {
+        let mut all: Vec<String> = text.lines().map(str::to_owned).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(sorted(&c.text()), sorted(text));
+}

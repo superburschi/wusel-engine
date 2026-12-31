@@ -4,6 +4,7 @@
 //! briefing page (container 35). The scene feeds `ScriptOutput`s in;
 //! positions in the window follow the original's.
 
+use super::flat::{self, ALL, INK, LINE, NAME, NOTICE, QUIET, Sides, TEXT, TITLE};
 use super::news::{self, Spot};
 use super::{Ui, UiEvent};
 use crate::objects::{Sets, SpriteCache};
@@ -608,6 +609,8 @@ impl Ui {
         let (w, h) = self
             .container(74)
             .map_or((70.0, 20.0), |c| (c.width as f32, c.height as f32));
+        // (our letters are larger than the original's)
+        let (w, h) = (w.max(104.0), h.max(28.0));
         // (below the bar and the numbers)
         [self.corner_right() - w, self.glance.height() + self.pulse_height(), w, h]
     }
@@ -842,29 +845,6 @@ impl Ui {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn panel_bg(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        cache: &mut SpriteCache,
-        sets: &mut Sets,
-        batch: &mut Batch,
-        white: &SpriteRef,
-        container: usize,
-        r: [f32; 4],
-    ) {
-        let bg = self.container(container).map_or(0, |c| c.background);
-        let gfx = sets.get(self.set);
-        match gfx
-            .filter(|_| bg > 0)
-            .and_then(|g| cache.get(device, queue, g, bg as usize, 0))
-        {
-            Some(s) => batch.push(&s, [r[0], r[1]], [255; 4]),
-            None => batch.push_rect(white, r, [30, 24, 16, 220]),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_script(
         &mut self,
         device: &wgpu::Device,
@@ -874,80 +854,63 @@ impl Ui {
         batch: &mut Batch,
         white: &SpriteRef,
     ) {
+        let gpu = (device, queue);
         // clock
         // (the bar has one of its own, and so have the numbers; what a script counts down stays)
         let clock = self.script.clock.filter(|&target| target != 0 || !(self.glance.has_clock() || self.pulse_tells_time()));
         if let Some(target) = clock {
             let r = self.clock_rect();
             let (text, font) = clock_text(target, self.script.tick);
-            batch.push_rect(white, r, [0, 0, 0, 128]);
-            self.text.draw(
-                device,
-                queue,
-                &mut cache.atlas,
-                batch,
-                &text,
-                font,
-                r,
-                crate::text::Align::Center,
-                true,
-                false,
-            );
+            // (13: the last minute)
+            let colour = if font == 13 { NOTICE } else { INK };
+            self.draw_sign(gpu, cache, batch, r, Sides { right: false, ..ALL });
+            self.say_amid(gpu, cache, batch, &text, (20.0, true), colour, r);
         }
         // how fast it runs, beside the clock or in its place
         if let Some(text) = &self.script.speed {
             let [x, y, w, h] = self.clock_rect();
-            let wide = (self.text.line_width(text, 6) + 14.0).ceil();
+            let text = text.clone();
+            let wide = (self.text.wide(&text, 20.0, true) + 24.0).ceil();
             let right = if clock.is_some() { x - 2.0 } else { x + w };
             let r = [right - wide, y, wide, h];
-            batch.push_rect(white, r, [0, 0, 0, 128]);
-            self.text.draw(device, queue, &mut cache.atlas, batch, text, 6, r, crate::text::Align::Center, true, false);
+            self.draw_sign(gpu, cache, batch, r, Sides { right: clock.is_some(), ..ALL });
+            self.say_amid(gpu, cache, batch, &text, (20.0, true), INK, r);
         }
         // the goal of a match, in the same corner
-        let mut y = self.corner_below();
-        for (n, line) in self.script.goal.clone().into_iter().enumerate() {
-            let font = if n == 0 { 6 } else { 9 };
-            let text = self.shortened(&line, font, (self.screen.0 as f32 - 220.0).max(120.0));
-            let w = self.text.line_width(&text, font) + 12.0;
-            let r = [self.screen.0 as f32 - w, y, w, 18.0];
-            y += r[3];
-            batch.push_rect(white, r, [0, 0, 0, 128]);
-            self.text.draw(device, queue, &mut cache.atlas, batch, &text, font, r, crate::text::Align::Center, true, false);
+        let room = (self.screen.0 as f32 - 260.0).max(100.0);
+        let goal = self.script.goal.clone().into_iter().enumerate();
+        let goal: Vec<_> = goal.map(|(n, line)| (self.shortened(&line, 6, room * 0.8), if n == 0 { (TITLE, NAME) } else { (TEXT, INK) })).collect();
+        if !goal.is_empty() {
+            let wide = goal.iter().map(|(l, (font, _))| self.text.wide(l, font.0, font.1)).fold(0.0, f32::max);
+            let [side, above] = flat::PAD;
+            let (x, y) = (self.screen.0 as f32 - wide - 2.0 * side, self.corner_below() + 4.0);
+            self.draw_sign(gpu, cache, batch, [x, y, wide + 2.0 * side, goal.len() as f32 * LINE + 2.0 * above], Sides { right: false, ..ALL });
+            for (n, (line, (font, colour))) in goal.iter().enumerate() {
+                self.say(gpu, cache, batch, line, *font, *colour, [x + side, y + above + n as f32 * LINE, LINE]);
+            }
         }
         self.draw_arrow(device, queue, cache, sets, batch);
-        self.draw_peace(device, queue, cache, batch, white);
-        self.draw_ahead((device, queue), cache, sets, batch, white);
+        self.draw_peace((device, queue), cache, batch);
+        self.draw_ahead(gpu, cache, batch, white);
         // win/loss banner
         if let Some(text) = self.script.banner.clone().filter(|_| !self.lesson_tells_the_end()) {
             let r = self.banner_rect();
-            self.panel_bg(device, queue, cache, sets, batch, white, 72, r);
-            self.text.draw(
-                device,
-                queue,
-                &mut cache.atlas,
-                batch,
-                &text,
-                1,
-                r,
-                crate::text::Align::Center,
-                true,
-                false,
-            );
+            self.draw_sign(gpu, cache, batch, r, ALL);
+            self.say_amid(gpu, cache, batch, &text, (25.0, true), NAME, r);
         }
         // (over the messages, or over what leads to them)
         let icon = || self.container(59).filter(|_| self.is_open(59)).map(|c| f32::from(c.y));
         let messages = self.messages_top().or_else(icon).unwrap_or(f32::INFINITY);
         let tutorial = if self.lines_shown() { self.tutorial_rect()[1] } else { f32::INFINITY };
         let bottom = tutorial.min(messages).min(self.screen.1 as f32);
-        self.draw_asked(device, queue, cache, batch, white, bottom);
+        self.draw_asked(device, queue, cache, batch, bottom);
         self.draw_lesson((device, queue), cache, sets, batch, white);
         // tutorial window: a dither over the view, the main text (font 11)
         // in the top 68 px, the second line (font 14, light blue) below; red
         // (13) under the mouse; wrapped, cut at the bottom
         if self.lines_shown() {
             let (r, k) = (self.tutorial_rect(), self.lesson_letters());
-            // (every second point black in the original: as dark as that to the eye, and even)
-            batch.push_rect(white, r, [0, 0, 0, 180]);
+            self.draw_sign(gpu, cache, batch, r, ALL);
             let (px, py) = self.pointer;
             // (a finger that is gone points at nothing)
             let mouse = !self.touch;
@@ -957,24 +920,18 @@ impl Ui {
                 let (y0, h, font) = if i == 0 { (r[1], 68.0 * k, 11) } else { (r[1] + 68.0 * k, 30.0 * k, 14) };
                 let font = if over(y0, h) { 13 } else { font };
                 let lh = crate::text::TextRenderer::line_height(font) * k;
-                let lines = self.wrap_lines(device, queue, cache, t, font, (r[2] - 1.0 - 4.0) / k);
+                let lines = self.wrap_lines(device, queue, cache, t, font, (r[2] - 2.0 * flat::PAD[0]) / k);
                 for (n, l) in lines.iter().enumerate() {
                     let y = y0 + n as f32 * lh;
                     if y + lh > y0 + h {
                         break;
                     }
-                    self.text.draw_scaled(
-                        device,
-                        queue,
-                        &mut cache.atlas,
-                        batch,
-                        l,
-                        font,
-                        [r[0] + 3.0, y, r[2] - 5.0, lh],
-                        crate::text::Align::Left,
-                        false,
-                        k,
-                    );
+                    let colour = match font {
+                        13 => NAME,
+                        14 => QUIET,
+                        _ => INK,
+                    };
+                    self.say(gpu, cache, batch, l, ((14.0 * k).round(), true), colour, [r[0] + flat::PAD[0], y + 3.0, lh]);
                 }
             }
         }

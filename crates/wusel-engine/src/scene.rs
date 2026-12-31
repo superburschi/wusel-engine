@@ -3808,7 +3808,6 @@ impl Scene {
             self.ui.draw_talk_ground((&gpu.device, &gpu.queue), &mut self.sprites, &mut self.sets, &mut self.ui_batch, area);
         }
         self.net.draw(
-            &self.session,
             &rows,
             &mut self.ui.text,
             &gpu.device,
@@ -3816,9 +3815,11 @@ impl Scene {
             &mut self.sprites.atlas,
             &mut self.ui_batch,
             w,
-            h,
             self.reach[1],
         );
+        for (words, top) in self.net.notices(&self.session, h) {
+            self.ui.draw_notice((&gpu.device, &gpu.queue), &mut self.sprites, &mut self.ui_batch, &words, top);
+        }
         if self.only_land {
             // (the end of a match and what lies over it must be seen)
             self.only_land = self.flow.ended.is_none() && self.overlay.is_none();
@@ -3827,18 +3828,8 @@ impl Scene {
             }
         }
         if let Some(msg) = self.session.banner() {
-            self.ui.text.draw(
-                &gpu.device,
-                &gpu.queue,
-                &mut self.sprites.atlas,
-                &mut self.ui_batch,
-                &msg,
-                1,
-                [0.0, h as f32 * 0.2, w as f32, 30.0],
-                crate::text::Align::Center,
-                true,
-                false,
-            );
+            // (below that the match pauses)
+            self.ui.draw_notice((&gpu.device, &gpu.queue), &mut self.sprites, &mut self.ui_batch, &msg, h as f32 * 0.2 + 44.0);
         }
         if !self.status_line.is_empty() {
             self.ui.text.draw(

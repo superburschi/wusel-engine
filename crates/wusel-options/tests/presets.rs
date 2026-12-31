@@ -324,6 +324,26 @@ fn rules_are_like_a_preset() {
     assert!(BESIDE.iter().all(|key| find(key).is_some_and(|o| o.scope == Scope::Rule)));
 }
 
+/// The box of explanations of 0.5.5294 and before could have a frame or a line of its own. It is one box now, and nothing
+/// else in such a file is lost.
+#[test]
+fn explanations_of_older_presets() {
+    let f = Folder::new("explanations");
+    for (n, (was, now)) in [("original", 0), ("frame", 1), ("line", 1), ("pointer", 1)].into_iter().enumerate() {
+        let old = json!({ "base": "recommended", "name": "Abends", "values": { "explain_beside": was, "replays": false, "settler_limit": "quadruple", "to_the_edges": false } });
+        let id = format!("my-{n}");
+        std::fs::write(f.file(&id), old.to_string()).unwrap();
+        let (p, report) = f.0.read(&id).unwrap();
+        assert_eq!(value(&p, "explain_beside"), now, "{was}");
+        assert_eq!((p.name.as_str(), p.base), ("Abends", 2));
+        assert_eq!(["replays", "settler_limit", "to_the_edges"].map(|k| value(&p, k)), [0, 2, 0], "{was}");
+        assert!(report.unknown.is_empty(), "{was}: {:?}", report.unknown);
+        f.0.save(&p).unwrap();
+        assert_eq!(f.0.load(&id).unwrap(), p);
+        assert_eq!(f.json(&id)["values"]["settler_limit"], "quadruple");
+    }
+}
+
 #[test]
 fn files_are_forgiven() {
     let f = Folder::new("odd");

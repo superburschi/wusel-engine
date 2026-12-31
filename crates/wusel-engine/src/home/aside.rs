@@ -27,10 +27,10 @@ use wusel_menu::BESIDE;
 use wusel_menu::world::{Chains, Ended, Outcome, Window};
 use wusel_ui::geom::Rect;
 
-/// The least width that is left beside a panel, in pixels.
 /// Two presses are one after the other within this time and this near to each other (in pixels).
 const TWICE: Duration = Duration::from_millis(450);
 const NEAR: f32 = 12.0;
+/// The least width that is left beside a panel, in pixels.
 const LEAST: u32 = 560;
 
 /// Seconds between two looks at what somebody has open now, and at what has come from elsewhere.

@@ -5,18 +5,17 @@
 //! letters while something slows the match down, and whoever points at them reads more about that.
 
 use super::Ui;
+use super::flat::{self, INK, Letters, NOTICE, QUIET, Sides};
 use crate::objects::SpriteCache;
 use crate::pulse::{Brake, By, times};
 use crate::sprite::Batch;
-use super::flat::{self, INK, Letters, NOTICE, QUIET, Sides};
 
 /// The letters.
 const LETTERS: Letters = (SIZE, true);
 /// How large they are here, and those of the peace.
 pub(super) const SIZE: f32 = 20.0;
-/// How high the ground is, and its colour.
+/// How high the ground is.
 pub(super) const HIGH: f32 = 28.0;
-pub(super) const DARK: [u8; 4] = [0, 0, 0, 160];
 /// Between two numbers, between two things that belong together, and to the edge of the window.
 const GAP: f32 = 18.0;
 const NEAR: f32 = 6.0;

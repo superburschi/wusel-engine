@@ -3,10 +3,10 @@
 //! A question of a script with its answers, in a window like the one of the tutorial: at the
 //! bottom, right of the panel. The answers are pressed like the lines of that one.
 
+use super::flat::{self, ALL, INK, LINE, NAME, NOTICE, TEXT, TITLE};
 use super::{Ui, UiEvent};
 use crate::objects::SpriteCache;
-use crate::sprite::{Batch, SpriteRef};
-use crate::text::{Align, TextRenderer};
+use crate::sprite::Batch;
 use crate::told::Asked;
 use std::time::{Duration, Instant};
 
@@ -56,49 +56,45 @@ impl Ui {
         Some(UiEvent::Answer { question: s.asked.id, choice: choice as u8 })
     }
 
-    pub(super) fn draw_asked(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, batch: &mut Batch, white: &SpriteRef, bottom: f32) {
+    pub(super) fn draw_asked(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, cache: &mut SpriteCache, batch: &mut Batch, bottom: f32) {
         let Some(s) = self.script.asked.as_ref().filter(|s| !s.done) else { return };
         let a = s.asked.clone();
         // (the width of the tutorial's window)
         let [x, _, w, _] = self.tutorial_rect();
         let w = w.min(self.screen.0 as f32 - x);
-        let room = w - 16.0;
-        let mut lines: Vec<(String, u8)> = Vec::new();
+        let gpu = (device, queue);
+        let [side, above] = flat::PAD;
+        let room = w - 2.0 * side;
+        let mut lines: Vec<(String, flat::Letters)> = Vec::new();
         if !a.who.is_empty() || a.left.is_some() {
             // (the time stands at its end)
-            lines.push((self.shortened(&a.who, 6, room - 60.0), 6));
+            lines.push((self.shortened(&a.who, 6, room - 60.0), TITLE));
         }
-        lines.extend(self.wrap_lines(device, queue, cache, &a.text, 11, room).into_iter().map(|l| (l, 11)));
+        lines.extend(flat::lines(&mut self.text, &a.text, room, TEXT).into_iter().map(|l| (l, TEXT)));
         // (as high as a finger needs it)
-        let row = if self.touch { 34.0 } else { 24.0 };
-        let text: f32 = lines.iter().map(|l| TextRenderer::line_height(l.1)).sum();
-        let h = 6.0 + text + 6.0 + row * a.answers.len() as f32 + 4.0;
+        let row = if self.touch { 38.0 } else { 30.0 };
+        let h = 2.0 * above + LINE * lines.len() as f32 + 6.0 + (row + 4.0) * a.answers.len() as f32;
         let window = [x, (bottom - h).max(0.0).round(), w, h];
-        batch.push_rect(white, window, [0, 0, 0, 160]);
-        let mut y = window[1] + 6.0;
-        for (line, font) in &lines {
-            let high = TextRenderer::line_height(*font);
-            self.text.draw(device, queue, &mut cache.atlas, batch, line, *font, [x + 8.0, y, room, high], Align::Left, false, false);
-            y += high;
+        self.draw_sign(gpu, cache, batch, window, ALL);
+        let mut y = window[1] + above;
+        for (line, letters) in &lines {
+            self.say(gpu, cache, batch, line, *letters, if *letters == TITLE { NAME } else { INK }, [x + side, y, LINE]);
+            y += LINE;
         }
         if let Some(left) = a.left {
             let time = format!("{}:{:02}", left / 60, left % 60);
-            let font = if left <= 10 { 13 } else { 6 };
-            self.text.draw(device, queue, &mut cache.atlas, batch, &time, font, [x + 8.0, window[1] + 6.0, room, TextRenderer::line_height(font)], Align::Right, false, false);
+            let from = x + w - side - self.text.wide(&time, TITLE.0, TITLE.1);
+            self.say(gpu, cache, batch, &time, TITLE, if left <= 10 { NOTICE } else { INK }, [from, window[1] + above, LINE]);
         }
         y += 6.0;
         let mut answers = Vec::new();
         for (n, answer) in (1..).zip(&a.answers) {
-            let r = [x + 1.0, y, w - 2.0, row];
-            let over = inside(r, self.pointer);
-            if over {
-                batch.push_rect(white, r, [255, 255, 255, 28]);
-            }
-            let font = if over { 13 } else { 14 };
-            let line = self.shortened(&format!("{n}. {answer}"), font, room - 12.0);
-            self.text.draw(device, queue, &mut cache.atlas, batch, &line, font, [x + 20.0, y, room - 12.0, row], Align::Left, true, false);
+            let r = [x + side, y, room, row];
+            self.draw_flat(gpu, cache, batch, r, false, !self.touch && inside(r, self.pointer));
+            let line = self.shortened(&format!("{n}. {answer}"), 6, (room - 24.0) * 0.8);
+            self.say(gpu, cache, batch, &line, TEXT, INK, [x + side + 12.0, y, row]);
             answers.push(r);
-            y += row;
+            y += row + 4.0;
         }
         if let Some(s) = &mut self.script.asked {
             (s.window, s.answers) = (window, answers);

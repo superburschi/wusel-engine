@@ -1168,18 +1168,20 @@ impl<'a> Painter<'a> {
                 self.words(text, Role::Note, at, 1.0, ink.note, 1);
             }
         }
-        let mut free = f32::NEG_INFINITY;
-        for (x, text) in &c.along {
-            let x = place((*x, 0.0)).0.round();
+        // (every word, or every second, every third ...: the first step with which all of them fit stands evenly)
+        let along: Vec<(f32, f32, f32)> = c.along.iter().map(|(x, text)| {
+            let (x, w) = (place((*x, 0.0)).0.round(), self.fonts.width(text, false, s).ceil() + 1.0);
+            (x, (x - w / 2.0).min(at.right() - w), w)
+        }).collect();
+        let fits = |step: usize| along.iter().step_by(step).zip(along.iter().skip(step).step_by(step)).all(|(a, b)| a.1 + a.2 + gap <= b.1);
+        let step = (1..along.len()).find(|step| fits(*step)).unwrap_or(along.len().max(1));
+        for (n, (&(x, from, w), (_, text))) in along.iter().zip(&c.along).enumerate() {
             self.out.fill(Rect::new(x, area.bottom(), thin, gap * 0.6), 0.0, faded(ink.note, 0.6));
-            let w = self.fonts.width(text, false, s).ceil() + 1.0;
-            let from = (x - w / 2.0).min(at.right() - w);
-            if from >= free {
+            if n % step == 0 {
                 let at = Rect::new(from, area.bottom() + under, w, h);
                 if free_of(&at) {
                     self.words(text, Role::Note, at, 0.0, ink.note, 1);
                 }
-                free = from + w + gap;
             }
         }
         for (x, text) in &c.marks {
