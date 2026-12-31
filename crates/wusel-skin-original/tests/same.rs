@@ -145,7 +145,8 @@ fn entries_stay_where_they_are() {
                     let along = match entry {
                         "games" | "back" => (a.x - b.x).abs(),
                         "quit" => (a.right() - b.right()).abs(),
-                        _ => (a.x - b.x).abs().max((a.w - b.w).abs()),
+                        // (a list that is longer than its room has a bar beside it)
+                        _ => (a.x - b.x).abs().max((a.w - b.w).abs() - 50.0),
                     };
                     along.max((a.y - b.y).abs()) > 1.5
                 };
