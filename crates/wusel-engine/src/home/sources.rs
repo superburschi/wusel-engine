@@ -772,4 +772,13 @@ mod tests {
         assert!(step(Step::OnePress, false, Some(35_000_000)).contains("34"), "how much it is, before anybody loads it");
         assert!([HD, PACK, solid::MODELS, solid::FREE].iter().all(|id| known::find(id).is_some()));
     }
+
+    /// The menu of a game shows only what is for this game: what 3D needs has to be in all that can be seen in it.
+    #[test]
+    fn what_3d_needs_is_in_every_menu_that_has_it() {
+        for id in [solid::MODELS, solid::FREE] {
+            let games = &known::find(id).unwrap().games;
+            assert!(["s1", "s2", "s4"].iter().all(|g| games.iter().any(|x| x == g)), "{id}: {games:?}");
+        }
+    }
 }
