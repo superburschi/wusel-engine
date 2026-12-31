@@ -283,8 +283,6 @@ figure-ornaments = Zierobjekte
 
 ## Spieloberfläche (ui/)
 
-ui-autosave-off = Autospeichern: aus
-ui-autosave-every = Autospeichern: alle { $count } Min.
 ui-health = Gesundheit: { $percent } %
 ui-tool-sooner = Früher
 ui-tool-later = Später
@@ -522,9 +520,6 @@ opt-fullscreen = Vollbild
 opt-fullscreen-desc = Im Vollbild oder in einem Fenster spielen.
 opt-menu-size = Größe der Menüs
 opt-menu-size-desc = Wie groß Schrift und Knöpfe auf den Seiten sind. Je kleiner sie sind, desto mehr ist auf einmal zu sehen.
-opt-long-help = Erweiterte Hilfe
-opt-long-help-desc = Was der Zeiger berührt, wird in den Menüs und in Partien von Die Siedler IV nach einem Augenblick erklärt. Aus: Es steht nur der Name da. Ein Finger, der liegen bleibt, holt die Erklärung trotzdem.
-opt-long-help-more = In den Lektionen von Die Siedler IV zeigt außerdem ein Pfeil am Bildrand den Weg zu der Stelle, um die es geht, wenn sie nicht zu sehen ist.
 opt-size-small = Klein
 opt-size-normal = Normal
 opt-size-large = Groß
@@ -1492,6 +1487,8 @@ ui-all-settings = Alle Einstellungen
 ui-picture-and-sound = Bild und Ton
 ui-match-task = Auftrag zeigen
 ui-match-players = Mitspieler zeigen
+ui-match = Partie
+ui-match-about = Wer mitspielt, auf wessen Seite, und wie schwer es ist
 ui-surface = Oberfläche
 ui-surface-land = Im Land
 ui-surface-time = Spielzeit
@@ -1567,7 +1564,6 @@ ui-nobody-wounded = Keiner von ihnen ist schwer verwundet.
 ui-nothing-lacks = Keinem deiner Gebäude fehlt etwas.
 ui-spell-no-mana = { $missing } Mana fehlen
 ui-settings-playing = Beim Spielen
-ui-switch-explain = Erklärt in einem eigenen Kasten, was unter dem Mauszeiger ist
 ui-switch-edge = Die Ansicht bewegt sich, wenn der Mauszeiger den Bildrand berührt
 ui-side-block-no-room = Das Fenster ist zu niedrig. Eine kleinere Oberfläche hilft.
 ui-messages-sites = Baustelle steht still

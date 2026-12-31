@@ -283,8 +283,6 @@ figure-ornaments = Ornaments
 
 ## In-game panels (ui/)
 
-ui-autosave-off = Autosave: off
-ui-autosave-every = Autosave: every { $count } min
 ui-health = Health: { $percent } %
 ui-tool-sooner = Sooner
 ui-tool-later = Later
@@ -522,9 +520,6 @@ opt-fullscreen = Fullscreen
 opt-fullscreen-desc = Play in fullscreen, or in a window.
 opt-menu-size = Size of the menus
 opt-menu-size-desc = How large letters and buttons on the pages are. The smaller they are, the more there is to see at once.
-opt-long-help = Extended tooltips
-opt-long-help-desc = In the menus and in matches of The Settlers IV, what the pointer is on is explained after a moment. Off: only its name is there. A finger that stays on something still brings the explanation.
-opt-long-help-more = In the lessons of The Settlers IV an arrow at the edge of the picture also shows the way to the place that is spoken of, if it is not to be seen.
 opt-size-small = Small
 opt-size-normal = Normal
 opt-size-large = Large
@@ -1492,6 +1487,8 @@ ui-all-settings = All settings
 ui-picture-and-sound = Picture and sound
 ui-match-task = Show the task
 ui-match-players = Show the players
+ui-match = Match
+ui-match-about = Who plays, on whose side, and how hard it is
 ui-surface = Interface
 ui-surface-land = On the land
 ui-surface-time = Time of the match
@@ -1567,7 +1564,6 @@ ui-nobody-wounded = None of them is badly wounded.
 ui-nothing-lacks = None of your buildings lacks anything.
 ui-spell-no-mana = { $missing } mana missing
 ui-settings-playing = While playing
-ui-switch-explain = Explains what is under the pointer in a box of its own
 ui-switch-edge = The view moves when the pointer touches the edge of the picture
 ui-side-block-no-room = The window is too low. A smaller interface helps.
 ui-messages-sites = Building site stands still

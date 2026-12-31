@@ -1171,7 +1171,6 @@ impl Home {
         }
         self.hear_reader();
         self.ui.hour = hour();
-        self.ui.long_help = options::on("long_help");
         self.fit();
         let changed = self.changing.is_some();
         self.change_look(screen(size));

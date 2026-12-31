@@ -516,19 +516,18 @@ impl Scene {
         }
     }
 
-    /// Autosave is due (single-player games, every N game minutes).
+    /// Autosave is due (single-player games, always after so many minutes of the match).
     pub fn autosave_due(&mut self) -> bool {
         // (whoever has won may play on)
         let lost = self.flow.ended.as_ref().is_some_and(|e| !e.won);
         if self.session.is_multiplayer() || lost || self.session.is_back() {
             return false;
         }
-        let m = crate::settings::now().autosave_minutes;
-        if m == 0 || crate::replay::is_trial() {
+        if crate::replay::is_trial() {
             self.flow.next_autosave = None;
             return false;
         }
-        let period = wusel_game::game::BEAT.minutes(m);
+        let period = wusel_game::game::BEAT.minutes(crate::settings::AUTOSAVE_MINUTES);
         let tick = self.game().tick;
         let next = (*self.flow.next_autosave.get_or_insert(tick + period)).min(tick + period);
         if tick >= next {

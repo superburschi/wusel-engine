@@ -46,7 +46,9 @@ impl Ui {
         let &(name, bar, _) = tables::MAIN_TABS.get(main)?;
         let mut tabs = self.container(bar)?.controls.clone();
         tabs.retain(|k| tables::SUB_TABS.iter().any(|t| t.0 == self.tname(k.tooltip)));
-        tabs.sort_by_key(|k| k.x);
+        self.in_order(bar, &mut tabs);
+        // (without a task its key shows who plays)
+        let nth = if (bar, nth) == (8, 1) && !self.has_task_tab() { 2 } else { nth };
         let tab = tabs.into_iter().nth(nth)?;
         match bar {
             tables::STATISTICS if self.has_only_large_statistics() => {

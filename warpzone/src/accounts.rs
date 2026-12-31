@@ -694,7 +694,7 @@ pub(crate) mod tests {
         write(marker(&h.home), ANNA);
         write(own.join("saves/a.s4save"), "x");
         write(own.join("progress.cfg"), "won = co_r01\nwon = co_r02\n");
-        write(own.join("options.cfg"), "autosave_minutes = 7\n");
+        write(own.join("options.cfg"), "scroll_speed = 7\n");
         // (long ago: a newer file in the other folder may be no more than a look at it)
         std::fs::File::options().write(true).open(own.join("options.cfg")).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000)).unwrap();
         // what they did with the other one meanwhile
@@ -704,7 +704,7 @@ pub(crate) mod tests {
         won.won("s2:roman", "1", Default::default());
         won.save(&h.shared).unwrap();
         write(h.shared.join("widelands-scenarios.json"), r#"{"a": "1"}"#);
-        write(h.shared.join("options.cfg"), "autosave_minutes = 20\n");
+        write(h.shared.join("options.cfg"), "scroll_speed = 20\n");
         write(h.shared.join("library/s4/x/map.map"), "a map");
 
         assert_eq!(h.of(BEN, &all), h.apart(BEN), "the others begin anew, as they did");
@@ -714,11 +714,11 @@ pub(crate) mod tests {
         assert_eq!(read("progress.cfg"), "won = co_r01\nwon = co_r02\nwon = co_r03\n");
         assert!(Progress::open(&own).0.win("s2:roman", "1").is_some());
         assert!(read("widelands-scenarios.json").contains("\"a\""));
-        assert_eq!(read("options.cfg"), "autosave_minutes = 7\n", "their own ones stay");
+        assert_eq!(read("options.cfg"), "scroll_speed = 7\n", "their own ones stay");
         assert_eq!(read("library/s4/x/map.map"), "a map");
         assert!(!own.join("saves/b.s4save").exists() && h.shared.join("saves/b.s4save").exists(), "the lists have both folders");
         // once: from now on nobody plays there any more
-        write(own.join("options.cfg"), "autosave_minutes = 5\n");
+        write(own.join("options.cfg"), "scroll_speed = 5\n");
         write(h.shared.join("progress.cfg"), "won = co_r09\n");
         assert_eq!(h.of(ANNA, &all), own);
         assert!(!read("progress.cfg").contains("co_r09") && read("options.cfg").contains("5"));
@@ -729,9 +729,9 @@ pub(crate) mod tests {
         let (_tmp, h) = homes("options");
         write(marker(&h.home), ANNA);
         write(h.apart(ANNA).join("saves/a.s4save"), "x");
-        write(h.shared.join("options.cfg"), "autosave_minutes = 20\n");
+        write(h.shared.join("options.cfg"), "scroll_speed = 20\n");
         assert_eq!(h.of(ANNA, &[ANNA.to_string()]), h.apart(ANNA));
-        assert_eq!(std::fs::read_to_string(h.apart(ANNA).join("options.cfg")).unwrap(), "autosave_minutes = 20\n");
+        assert_eq!(std::fs::read_to_string(h.apart(ANNA).join("options.cfg")).unwrap(), "scroll_speed = 20\n");
         assert!(h.shared.join("options.cfg").is_file());
     }
 
@@ -828,7 +828,7 @@ pub(crate) mod tests {
         write(s4.join("saves/old.s4save"), "x");
         write(s4.join("progress.cfg"), "won = co_r01\n");
         write(s4.join("settings.cfg"), "language = 1\nfx_volume = 33\n");
-        write(s4.join("options.cfg"), "autosave_minutes = 7\n");
+        write(s4.join("options.cfg"), "scroll_speed = 7\n");
         let robin = Accounts::at(&wz).create("Robin").unwrap().id;
 
         assert_eq!(current(), PRIMARY);
@@ -837,9 +837,9 @@ pub(crate) mod tests {
         assert!(wusel_engine::campaign::Progress::load().won.contains("co_r01"));
         wusel_engine::settings::reload();
         let s = wusel_engine::settings::get();
-        assert_eq!((s.language, s.fx, s.autosave_minutes), (1, Some(33), 7));
+        assert_eq!((s.language, s.fx, s.scroll_speed), (1, Some(33), 7));
         wusel_engine::settings::update(|s| {
-            s.autosave_minutes = 20;
+            s.scroll_speed = 20;
             s.fx = Some(50);
         });
 
@@ -855,15 +855,15 @@ pub(crate) mod tests {
         assert!(earlier().is_empty(), "nor does this one show somebody else's");
         assert!(wusel_engine::campaign::Progress::load().won.is_empty());
         let s = wusel_engine::settings::get();
-        assert_eq!((s.language, s.fx, s.autosave_minutes), (1, Some(50), 10));
-        wusel_engine::settings::update(|s| s.autosave_minutes = 3);
+        assert_eq!((s.language, s.fx, s.scroll_speed), (1, Some(50), 50));
+        wusel_engine::settings::update(|s| s.scroll_speed = 3);
 
         switch(PRIMARY);
         assert_eq!(told(), [a.clone()]);
-        assert_eq!(wusel_engine::settings::get().autosave_minutes, 20);
+        assert_eq!(wusel_engine::settings::get().scroll_speed, 20);
         assert!(wusel_engine::paths::saves_dir().join("old.s4save").is_file());
         switch(&robin);
-        assert_eq!(wusel_engine::settings::get().autosave_minutes, 3);
+        assert_eq!(wusel_engine::settings::get().scroll_speed, 3);
         assert_eq!(generation(), 3);
     }
 }

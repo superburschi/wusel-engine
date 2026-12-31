@@ -33,9 +33,6 @@ pub struct SavePage {
     loaded: bool,
 }
 
-/// Autosave intervals offered (minutes, 0 = off).
-const AUTOSAVE: [u32; 6] = [0, 5, 10, 15, 30, 60];
-
 impl Ui {
     /// Re-read the save directory (after saving/deleting, on opening).
     pub fn refresh_saves(&mut self) {
@@ -220,26 +217,6 @@ impl Ui {
             // (letters come as text)
             _ => return None,
         })
-    }
-
-    // ---- autosave line on the game settings page (38) ----
-
-    /// How often the match is saved by itself.
-    pub(super) fn autosave_text(&self) -> String {
-        match crate::settings::now().autosave_minutes {
-            0 => tr!("ui-autosave-off"),
-            m => tr!("ui-autosave-every", count = m),
-        }
-    }
-
-    pub(super) fn autosave_click(&mut self) {
-        crate::settings::update(|s| {
-            let i = AUTOSAVE
-                .iter()
-                .position(|&v| v >= s.autosave_minutes)
-                .unwrap_or(0);
-            s.autosave_minutes = AUTOSAVE[(i + 1) % AUTOSAVE.len()];
-        });
     }
 }
 
