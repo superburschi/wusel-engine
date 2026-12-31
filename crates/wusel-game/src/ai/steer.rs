@@ -48,7 +48,8 @@ pub mod dial {
     /// [`ONLY_WANTS`]: it plays like the three levels in everything, but builds only what it shall have, and
     /// of its own mind no more than what nobody can do without: towers for land, houses for people, and
     /// something that brings boards or stones when there are none. [`AS_USUAL`]: it plays and builds like
-    /// the three levels.
+    /// the three levels. [`ONLY_WAR`]: it leads the soldiers, and somebody
+    /// else sees to the town, to weapons and training, too.
     pub const PLAN: u8 = 10;
 
     pub const FAIR_MINES: i32 = 1;
@@ -57,6 +58,7 @@ pub mod dial {
 
     pub const ONLY_WANTS: i32 = 1;
     pub const AS_USUAL: i32 = 2;
+    pub const ONLY_WAR: i32 = 3;
 
     pub const ALL: [(u8, i32, i32, i32); 11] = [
         (EXPAND, 5, 10_000, 100),
@@ -69,7 +71,7 @@ pub mod dial {
         (TROOP, 0, 200, 0),
         (SPECIAL, 0, 100, 12),
         (GROWTH, 0, 400, 100),
-        (PLAN, 0, 2, 0),
+        (PLAN, 0, 3, 0),
     ];
 }
 
@@ -258,6 +260,11 @@ impl PlayerAi {
     /// It builds what it was told to, and nothing beside it.
     pub(super) fn follows_a_plan(&self) -> bool {
         self.dial(dial::PLAN) == Some(dial::ONLY_WANTS)
+    }
+
+    /// Its town is somebody else's work: it neither builds nor looks after people, tools and goods.
+    pub fn only_fights(&self) -> bool {
+        self.dial(dial::PLAN) == Some(dial::ONLY_WAR)
     }
 
     /// It knows only what its people have seen.

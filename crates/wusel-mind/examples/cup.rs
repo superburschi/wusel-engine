@@ -5,7 +5,7 @@
 //!
 //!     cup <who/tribes> <who/tribes, or same> [maps] [first map] [minutes] [level] [goods 1-5] [at once]
 //!
-//! `who` is a style (`allrounder`), `own` (the computer player of the rules) or a recipe's file,
+//! `who` is a style (`allrounder`), `layers`, `own` (the computer player of the rules) or a recipe's file,
 //! with `:1` to `:3` behind it at that level and not at the one of the match (`own:3/all own:2/same`:
 //! who is better, and by how much); `tribes` are numbers (`0,1,2`) or `all`. Everybody of the first list plays everybody of the
 //! second one with another tribe, each map twice with changed sides; `own/same` is the same tribe
@@ -21,7 +21,7 @@
 //! `WUSEL_PEACE=40`: nobody attacks before that minute.
 //! `WUSEL_KEYS=JSHPIIH0,…`: number 100 is the original's random map with the first of these keys, and
 //! so on, for as many players as the key says, in two teams. `WUSEL_TEAMS=1,2`: the players of the
-//! first side. `WUSEL_RANDOM=8,768,70,15`: without keys, the random maps have so many players, this
+//! first side, `WUSEL_SAME_TRIBE=1`: all of a side have its tribe, not only the first one. `WUSEL_RANDOM=8,768,70,15`: without keys, the random maps have so many players, this
 //! size, so much land and so rich mountains (5, 10, 15). `WUSEL_SEED=7`: the same with other luck.
 //!
 //! `own:3~wood=150,homes=4` plays with other values than those of its level; their names are in
@@ -126,6 +126,7 @@ fn seats(number: u32) -> Vec<usize> {
 /// The tribe of the `nth` player of a side: its own, then the others in turn.
 fn tribe_in_team(first: u8, nth: usize) -> u8 {
     const ALL: [u8; 7] = [0, 1, 2, 4, 5, 6, 7];
+    let nth = if std::env::var("WUSEL_SAME_TRIBE").is_ok() { 0 } else { nth };
     ALL.iter().position(|t| *t == first).map_or(first, |i| ALL[(i + nth) % ALL.len()])
 }
 
@@ -139,11 +140,15 @@ fn level_of(who: &str, usual: u8) -> (&str, u8) {
 }
 
 /// `None`: the computer player of the rules.
-fn made(name: &str, number: u32) -> Option<Made> {
+fn made(name: &str, number: u32) -> Option<Arc<dyn Ai>> {
     // (its level's folk and goods at the beginning belong to a building order that is known by its name)
     if let Some(plan) = styles::plans().find(|p| p.about().id == name) {
         play::install();
-        return Some(plan);
+        return Some(Arc::new(plan));
+    }
+    if name == "layers" {
+        play::install();
+        return ai::get(name);
     }
     let read = |file: &str| {
         let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
@@ -152,7 +157,8 @@ fn made(name: &str, number: u32) -> Option<Made> {
     // (`plan:FILE`: played like a building order that is part of the program, with the goods and people such a one begins with)
     if let Some(file) = name.strip_prefix("plan:") {
         play::install();
-        return Made::plan(Recipe { id: "plan-romans".into(), name: name.into(), ..read(file) }, &[]);
+        let plan = Made::plan(Recipe { id: "plan-romans".into(), name: name.into(), ..read(file) }, &[])?;
+        return Some(Arc::new(plan));
     }
     let all = styles::of(wusel_match::GameId::S4);
     let one = match name {
@@ -161,7 +167,7 @@ fn made(name: &str, number: u32) -> Option<Made> {
         _ => all.iter().copied().find(|s| s.id == format!("style-{name}")),
     };
     let recipe = one.map(|s| s.recipe()).unwrap_or_else(|| read(name));
-    Made::built_in(recipe)
+    Some(Arc::new(Made::built_in(recipe)?))
 }
 
 fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
@@ -196,7 +202,7 @@ fn play(rules: &Arc<Rules>, t: &Terms, sides: [&Side; 2], number: u32) -> End {
     let mut minds: Vec<(u8, Box<dyn Brain>)> = Vec::new();
     for (p, side) in everybody() {
         let (who, level) = (&who[side], levels[side]);
-        let c = who.as_ref().map_or(Computer::new(S4_OWN, level), |w| Computer::of(w, level));
+        let c = who.as_ref().map_or(Computer::new(S4_OWN, level), |w| Computer::of(&**w, level));
         m.set_computer(p, Some(c.clone()));
         if let Some(w) = who {
             let seat = Seat { temper: m.temper(p), ..Seat::of(p, &c, number.into()) };

@@ -30,7 +30,7 @@ fn the_lobby_knows_who_plays_better() {
         let does = |n: u8| {
             let own = m.computer(n).unwrap();
             let plain = g.ai.players[usize::from(n) - 1].plain && own.level > 2 && own.ai == S4_OWN;
-            plain || own.ai.starts_with("plan-")
+            plain || own.ai == "layers" || own.ai.starts_with("plan-")
         };
         let says = |n: u8| s.plays_improved(&Computer::new(ai, level), s.place(n).unwrap().tribe.unwrap());
         let [says, does] = [(1..=4).map(says).collect::<Vec<_>>(), (1..=4).map(does).collect()];
