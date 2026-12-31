@@ -31,7 +31,7 @@ use crate::{
     page::*,
     scene::Scene,
     screen::Room,
-    theme::{Plate, Role, TRIED, TRIED_BAND, Theme},
+    theme::{CHIP, FOUND, Plate, Role, SETTING, SETTING_TRIED, THIN_LINE, TRIED, TRIED_BAND, Theme},
 };
 use std::{borrow::Cow, rc::Rc};
 use wusel_input::{action::Action, draw::Image};
@@ -702,7 +702,10 @@ pub fn tried(l: &Items) -> Option<Node> {
     let i = l.items.first()?;
     let on = l.chosen == Some(0);
     let what = row(vec![sign(Sign::Trial, 24.0), rich(&format!("*{}*", i.name)).lines(1)]).gap(8.0);
-    let n = press(i.id, what).plate(Plate::Tab).help(&i.help);
+    // (as wide as the longer of its two names, which is the note: a press must not move what is around it)
+    let letters = |s: &str| s.chars().map(|c| if c as u32 >= 0x2e80 { 29.0 } else if c as u32 >= 0x250 { 16.0 } else { 13.0 }).sum::<f32>();
+    let wide = letters(&i.name).max(letters(&i.note)) + 72.0;
+    let n = press(i.id, what).plate(Plate::Tab).help(&i.help).width(Len::Units(wide));
     Some(if on { n.look(TRIED) } else { n })
 }
 
@@ -827,6 +830,20 @@ pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
         let says = if value.is_empty() { vec![label(name).lines(2)] } else { vec![note(name).lines(1), label(value).lines(2).roomy()] };
         press(id, row(vec![column(says).gap(0.0).wide()])).plate(Plate::Row).off(off).help(help).width(Len::Fill(1.0))
     };
+    // (about: a letter takes 12 units, those of the name 11; what is chosen has two lines)
+    let words = |t: &Tile| (t.5.chars().count() as f32 * 12.0 * 0.6).max(t.1.chars().count() as f32 * if t.2.is_empty() { 12.0 } else { 11.0 });
+    let fits = |t: &Tile| words(t) + 44.0 <= (width - 12.0) / 2.0;
+    let mut out: Vec<Node> = Vec::new();
+    let lay = |small: &mut Vec<Tile>, lines: &mut Vec<Node>, out: &mut Vec<Node>| {
+        while !small.is_empty() {
+            let first = small.remove(0);
+            // (a long one between two short ones comes after them: a half that stays empty costs a line)
+            let second = small.iter().position(|t| fits(&first) && fits(t)).map(|n| small.remove(n));
+            // (and where the letters of a look are too wide for that, below each other after all)
+            out.push(grid(0.0, 2, [first].iter().chain(&second).map(node).collect()).gap(12.0));
+        }
+        out.append(lines);
+    };
     let (mut small, mut lines) = (Vec::new(), Vec::new());
     for p in parts {
         match &p.body {
@@ -835,6 +852,11 @@ pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
                 for e in all.iter() {
                     // (all of them open a list, so none has a sign for that, nor room for it)
                     match (&e.value, e.value.chosen().map(|c| c.trim_end())) {
+                        // (what stands below a heading stays there)
+                        (Value::Head, _) => {
+                            lay(&mut small, &mut lines, &mut out);
+                            out.push(entry(e));
+                        }
                         (Value::Press(says), _) => small.push(Tile(e.id, &e.name, says, &e.help, e.off, says)),
                         (Value::Choice { names, .. } | Value::Few { names, .. }, Some(value)) => small.push(Tile(e.id, &e.name, value, &e.help, e.off, longest(names))),
                         _ => lines.push(entry(e)),
@@ -844,18 +866,7 @@ pub fn tiles(parts: &[&Part], width: f32) -> Vec<Node> {
             _ => {}
         }
     }
-    // (about: a letter takes 12 units, those of the name 11; what is chosen has two lines)
-    let words = |t: &Tile| (t.5.chars().count() as f32 * 12.0 * 0.6).max(t.1.chars().count() as f32 * if t.2.is_empty() { 12.0 } else { 11.0 });
-    let fits = |t: &Tile| words(t) + 44.0 <= (width - 12.0) / 2.0;
-    let mut out = Vec::new();
-    while !small.is_empty() {
-        let first = small.remove(0);
-        // (a long one between two short ones comes after them: a half that stays empty costs a line)
-        let second = small.iter().position(|t| fits(&first) && fits(t)).map(|n| small.remove(n));
-        // (and where the letters of a look are too wide for that, below each other after all)
-        out.push(grid(0.0, 2, [first].iter().chain(&second).map(node).collect()).gap(12.0));
-    }
-    out.extend(lines);
+    lay(&mut small, &mut lines, &mut out);
     out
 }
 
@@ -872,7 +883,7 @@ pub fn tells(all: &[Entry], room: &Room, w: f32) -> bool {
     let said = helps.len();
     helps.sort_unstable();
     helps.dedup();
-    room.w >= TELLS && w >= WIDE && helps.len() * 2 > said
+    room.w.max(room.screen.w) >= TELLS && w >= WIDE && helps.len() * 2 > said
 }
 
 /// Whether a page has so many ways to narrow its list down that they would leave little of the list:
@@ -952,6 +963,104 @@ fn in_columns(mut n: Node, e: &Entry) -> Node {
     set.iter_mut().filter(|s| matches!(s.kind, Kind::Row { .. } | Kind::Choice { .. } | Kind::Slider { .. })).for_each(|s| s.w = Len::Fill(1.0));
     n.kids.push(row(set).gap(20.0).least(SET, 0.0));
     n
+}
+
+/// The settings in clear columns `w` units wide in all: what it is, for what was looked for also where it has its place, and
+/// what is set, all of it beginning at one line. Nothing but thin lines between them.
+pub fn settings(all: &[Entry], w: f32, room: &Room) -> Node {
+    let found = all.iter().any(|e| !e.place.is_empty());
+    // (a large window at a desk has room for what each of them does, all beginning at one line)
+    let tells = !found && tells(all, room, w);
+    let mut out = Vec::new();
+    let mut is_tried = false;
+    for (n, e) in all.iter().enumerate() {
+        if let Value::Head = e.value {
+            is_tried |= e.mark.is_some();
+            out.push(match &e.mark {
+                Some(_) => entry_alone(e),
+                None if e.leads => note(&e.name).lines(1).pad(8.0, 0.0),
+                None => head(&e.name).lines(1).pad(8.0, 0.0),
+            });
+            continue;
+        }
+        out.push(setting(e, w - 16.0, (found, tells), is_tried));
+        if all.get(n + 1).is_some_and(|e| !matches!(e.value, Value::Head)) {
+            out.push(space().look(THIN_LINE).wide().height(Len::Units(1.5)));
+        }
+    }
+    column(out).gap(2.0)
+}
+
+/// How wide the place of what was looked for is.
+const PLACE: f32 = 220.0;
+
+/// What is set takes no more than this where there is something beside it.
+const SET_AT_MOST: f32 = 520.0;
+
+fn setting(e: &Entry, w: f32, (found, tells): (bool, bool), is_tried: bool) -> Node {
+    let first = w * if tells { 0.3 } else if found { 0.36 } else { 0.42 };
+    let mut names = vec![sought(&e.name, &e.sought, first)];
+    if let (Some((s, _)), false) = (&e.mark, found) {
+        names.push(sign(*s, 22.0).tone(Tone::Accent));
+    }
+    if e.changed && e.undo.is_none() {
+        names.push(sign(Sign::Star, 20.0).tone(Tone::Accent));
+    }
+    let mut what = vec![row(names).gap(8.0)];
+    if !e.note.is_empty() {
+        what.push(note(&e.note).lines(NOTED).begun());
+    }
+    let mut kids = vec![column(what).gap(0.0).width(Len::Units(first))];
+    if found {
+        let flask = e.mark.as_ref().map(|m| sign(m.0, 20.0).tone(Tone::Accent));
+        let chip = row(flask.into_iter().chain([note(&e.place).lines(1).brief()]).collect()).gap(6.0).look(CHIP);
+        kids.push(row(vec![chip]).width(Len::Units(PLACE)));
+    }
+    let rest = w - first - if found { PLACE + 20.0 } else { 0.0 } - 40.0;
+    let what = set(e, if tells { SET_AT_MOST } else { rest });
+    kids.push(if tells { row(vec![what]).width(Len::Units(SET_AT_MOST)) } else { what });
+    kids.extend(undo_of(e));
+    kids.push(if tells && !e.help.is_empty() { note(&e.help).lines(3).begun().wide() } else { space().wide() });
+    Node { holds: true, ..row(kids) }.gap(20.0).look(if is_tried || found && e.mark.is_some() { SETTING_TRIED } else { SETTING }).off(e.off).help(&e.help)
+}
+
+/// What is set in a line: as wide as it has to be, and all there is to choose from side by side if there is room for it.
+fn set(e: &Entry, w: f32) -> Node {
+    let letters = |s: &str| s.trim_end().chars().map(|c| if c as u32 >= 0x2e80 { 29.0 } else { 14.5 }).sum::<f32>();
+    match &e.value {
+        Value::Press(name) => {
+            let more = sign(if e.folds == Some(true) { Sign::Up } else { Sign::Right }, 20.0);
+            press(e.id, row(vec![label(name).lines(1), more]).gap(8.0)).plate(Plate::Tab).help(&e.help)
+        }
+        Value::Choice { names, at } | Value::Few { names, at } if names.len() <= 5 && names.iter().map(|n| letters(n) + 44.0).sum::<f32>() <= w => {
+            let few = Node::new(Kind::Choice { names: names.clone(), at: *at, open: true, tabs: false });
+            Node { fine: e.fine, shut: e.shut, ..few }.id(e.id)
+        }
+        Value::Choice { .. } | Value::Few { .. } => control_of(e).width(Len::Units(w.min(640.0))),
+        Value::Slider { .. } | Value::Text { .. } | Value::Keys { .. } => control_of(e).width(Len::Units(w.min(480.0))),
+        _ => control_of(e),
+    }
+}
+
+/// A name with the letters in it by which it was found, `w` units of room.
+fn sought(name: &str, by: &str, w: f32) -> Node {
+    let (low, by) = (name.to_lowercase(), by.trim().to_lowercase());
+    // (one that takes two lines stays as it is, and so does one whose small letters are of another length)
+    let at = if by.is_empty() || low.len() != name.len() || name.chars().map(|c| if c as u32 >= 0x2e80 { 29.0 } else { 12.5 }).sum::<f32>() > w { None } else { low.find(&by) };
+    let Some((a, b)) = at.map(|a| (a, a + by.len())).filter(|(a, b)| name.is_char_boundary(*a) && name.is_char_boundary(*b)) else {
+        return label(name).lines(2);
+    };
+    let one = |s: &str| (!s.is_empty()).then(|| label(s).lines(1));
+    // (a space at an edge would be lost)
+    let gap = |s: &str| if s.starts_with(' ') || s.ends_with(' ') { 7.0 } else { 0.0 };
+    let (before, after) = (&name[..a], &name[b..]);
+    let mut kids: Vec<Node> = Vec::new();
+    kids.extend(one(before.trim_end()));
+    kids.extend((gap(before) > 0.0 && before.ends_with(' ')).then(|| space().width(Len::Units(4.0)).height(Len::Fit)));
+    kids.push(row(vec![label(&name[a..b]).lines(1)]).look(FOUND));
+    kids.extend((after.starts_with(' ')).then(|| space().width(Len::Units(4.0)).height(Len::Fit)));
+    kids.extend(one(after.trim_start()));
+    row(kids).gap(0.0)
 }
 
 /// From so many lines on they stand in two columns.

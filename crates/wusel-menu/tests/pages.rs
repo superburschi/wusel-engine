@@ -153,7 +153,7 @@ fn sheets(d: &mut Desk, kind: &str) -> Vec<String> {
         "compare" => &["about:s0.cost.boards", "about:1/s0.cost.boards", "filter:show"],
         "preset" => &["filter:group"],
         "report" => &["report-parts"],
-        "options" => &["report-waiting", "category", "experts"],
+        "options" => &["report-waiting", "category", "changes"],
         _ => &[],
     };
     for name in ["behind:*", "behind:list", "behind:filter", "behind:chat"].iter().chain(more) {
@@ -386,6 +386,8 @@ fn the_table_says_all_slots_and_ids() {
         ("balance", "filter"),
         // (with a second person)
         ("start", "people"),
+        // (only if there is something experimental)
+        ("options", "tries"),
         // (only if there are many)
         ("match-rules", "search"),
         // (only in the menu of Settlers IV)

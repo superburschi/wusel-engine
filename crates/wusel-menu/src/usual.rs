@@ -619,6 +619,7 @@ fn arranged(page: &Page, room: &Room, theme: &Theme, apart: Option<&mut Option<N
         _ if quiet && &*page.kind != "free" => alone(page, &mut parts, room),
         // a table and all rules next to each other need more
         "free" if wide && room.w >= 1450.0 => lobby(page, &mut parts, room, within.w),
+        _ if wide && SETTINGS.contains(&&*page.kind) && matches!(page.part("main"), Some(Body::Options(_))) => settings(page, &mut parts, &within),
         _ if wide && &*page.kind != "free" => broad(page, &mut parts, room, apart),
         _ => narrow(page, &mut parts, room, apart),
     };
@@ -1170,6 +1171,65 @@ fn broad(page: &Page, parts: &mut Parts, room: &Room, apart: Option<&mut Option<
     if !foot.is_empty() {
         let foot = if beside_taken { row(foot) } else { turning(foot) };
         out.push(foot.gap(28.0));
+    }
+    out
+}
+
+/// The pages of settings.
+const SETTINGS: [&str; 3] = ["options", "topic", "match-rules"];
+
+/// All settings: at the left the places they stand in, and below them what else is behind this page; beside them the lines
+/// of the one that is open.
+fn settings(page: &Page, parts: &mut Parts, room: &Room) -> Vec<Node> {
+    let search = parts.take("search").map(|p| skin::part(&p.body, room).least(420.0, 0.0));
+    let mut out: Vec<Node> = heading(page, search.into_iter().collect()).into_iter().collect();
+    let high = room.finger.max(if room.h < 820.0 { 46.0 } else { 54.0 });
+    let gap = if room.h < 820.0 { 6.0 } else { 10.0 };
+    let more: Vec<Node> = parts.take("more").map_or(Vec::new(), |p| if let Body::Items(l) = &p.body { l.items.iter().map(|i| button(i, true).wide()).collect() } else { vec![skin::part(&p.body, room)] });
+    // (on a phone four of them would leave no room for the places: there all of it moves together)
+    let (mut under, mut below) = (Vec::new(), more);
+    if below.len() as f32 * (high + gap) > room.h * 0.4 {
+        std::mem::swap(&mut under, &mut below);
+    }
+    let mut left = Vec::new();
+    if let Some(Part { body: Body::Pick(k), .. }) = parts.take("tabs") {
+        let mut all = Vec::new();
+        for (n, name) in k.names.iter().enumerate() {
+            if let Some((_, head)) = k.heads.iter().find(|h| h.0 == n) {
+                all.push(note(head).lines(2).tone(Tone::Accent).pad(8.0, if n == 0 { 0.0 } else { 6.0 }));
+            }
+            let on = n == k.at;
+            let line = press(k.id.at(n), row(vec![label(name).lines(1).brief().wide()])).picks(k.id, n, true).plate(if on { Plate::Tab } else { Plate::Quiet });
+            all.push(line.chosen(on).help(name).height(Len::Units(high)).wide());
+        }
+        if !under.is_empty() {
+            all.push(space().height(Len::Units(gap)));
+            all.push(column(std::mem::take(&mut under)).gap(gap));
+        }
+        left.push(scroll(page.id.at(6), column(all).gap(2.0)).fill());
+    }
+    below.append(&mut under);
+    if !below.is_empty() {
+        left.push(column(below).gap(gap));
+    }
+    let side = (room.w * 0.22).clamp(300.0, 380.0);
+    let beside = !left.is_empty();
+    let w = if beside { room.w - side - 28.0 } else { room.w } - BAR;
+    let list = parts.take("main").map(|p| if let Body::Options(all) = &p.body { skin::settings(all, w, room) } else { skin::part(&p.body, room) });
+    let mut list = scroll("options", list.unwrap_or_else(space)).fill();
+    // (a frame with something in its lower right corner: the list ends above it)
+    if let Some(Part { body: Body::Own(corner), .. }) = parts.0.iter().position(|p| p.slot == "act" && matches!(p.body, Body::Own(_))).map(|n| parts.0.remove(n)) {
+        list = column(vec![list, corner(room)]).gap(0.0).fill();
+    }
+    if beside {
+        out.push(row(vec![column(left).gap(10.0).width(Len::Units(side)).tall(), list]).gap(28.0).fill());
+    } else {
+        out.push(list);
+    }
+    // (nothing of a page is lost)
+    let rest: Vec<Node> = parts.0.drain(..).map(|p| aside(p, room, true)).collect();
+    if !rest.is_empty() {
+        out.push(turning(rest).gap(12.0));
     }
     out
 }

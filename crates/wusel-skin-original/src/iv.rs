@@ -2341,7 +2341,9 @@ fn asked(e: &Entry, wide: f32, z: f32, theme: &Theme) -> Node {
     // (a long name takes two lines)
     let long = board::wide(&e.name, Role::Label, theme) * 0.92 / z > wide - 50.0;
     let line = line.off(e.off).help(&e.help).height(Len::Units(if long { 44.0 } else { 32.0 } * z));
-    if e.note.is_empty() { line } else { column(vec![line, note(&e.note).times(SMALL).lines(9)]).gap(0.0).wide() }
+    // (what was looked for says where it has its place)
+    let below = [&*e.place, &*e.note].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+    if below.is_empty() { line } else { column(vec![line, note(&below).times(SMALL).lines(9)]).gap(0.0).wide() }
 }
 
 /// These lines one below the other, with a cut between them.

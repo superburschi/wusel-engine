@@ -1379,7 +1379,7 @@ impl Menu {
         let help = self.known(&format!("{name}-pick-help"), &[]).unwrap_or_default();
         let names: Vec<Rc<str>> = names.into_iter().map(Rc::from).collect();
         let at = at.min(names.len().saturating_sub(1));
-        Pick { id: self.id(name), name: label.into(), names, at, help: help.into(), tabs: false, key: None, notes: Vec::new() }
+        Pick { id: self.id(name), name: label.into(), names, at, help: help.into(), tabs: false, key: None, notes: Vec::new(), heads: Vec::new() }
     }
 
     pub(crate) fn chance(&mut self) -> u64 {
