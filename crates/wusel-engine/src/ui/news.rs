@@ -10,10 +10,10 @@
 //! is there, too, and one chooses what kinds to see. The same message from several places is one
 //! line; every click goes to the next of them.
 //!
-//! Or it is one plain window as in the original, only easier to read: black, with the newest few lines
-//! of messages and chat together, and two small signs beside each other in its corner: more of them, and
-//! none. The line for writing is there as long as somebody writes, as in the original: Enter opens it, and Enter sends
-//! what is written and closes it. Whoever has no keys finds it wherever they read what was said.
+//! Or it is one window as in the original, only easier to read ([`window`]). Enter begins a line, and Enter sends
+//! what is written. Whoever has no keys finds it wherever they read what was said.
+
+mod window;
 
 use super::edges::LINE;
 use super::script::{Msg, game_seconds, hms};
@@ -67,13 +67,6 @@ const ARROW: f32 = 24.0;
 const AROUND: f32 = 14.0;
 const MARK: f32 = 22.0;
 const BESIDE: f32 = 24.0;
-/// The one window: what is behind its lines, how many of them there are and how wide it is at most.
-const BLACK: [u8; 4] = [0, 0, 0, 250];
-const FEW: usize = 5;
-const WIDEST: f32 = 860.0;
-/// So far its lines are from its edges, and so large are its arrows.
-const EDGE: f32 = 6.0;
-const SMALL: f32 = 26.0;
 /// So long what somebody says stands there if the box is closed.
 const TALK: Duration = Duration::from_secs(15);
 /// The window of the original with its buttons (older, newer), and the small picture that opens it.
@@ -90,7 +83,7 @@ pub(super) fn apart() -> bool {
     crate::options::value("message_list") == APART
 }
 
-/// One black window for all of it.
+/// One window for all of it.
 pub(super) fn one() -> bool {
     crate::options::value("message_list") == ONE
 }
@@ -121,15 +114,37 @@ pub enum About {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Said {
     pub tick: u32,
+    /// With whom it was for, if not for everybody; so long is the name alone.
     pub who: String,
+    pub named: usize,
+    pub to: Audience,
     /// Which player that is, from 1.
     pub by: Option<u8>,
     pub text: String,
 }
 
+/// Whom a line was for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Audience {
+    #[default]
+    All,
+    Allies,
+    One,
+    Some,
+}
+
+/// Whom one can write to: the choice now, and how all of them are called.
+pub struct Hearing {
+    pub to: Option<(String, Audience)>,
+    pub all: Vec<String>,
+}
+
 /// A line that is new here.
 pub struct Heard {
     pub who: String,
+    /// How long the name in it is.
+    pub named: usize,
+    pub to: Audience,
     /// Which player that is, from 1.
     pub by: Option<u8>,
     pub text: String,
@@ -198,6 +213,10 @@ enum Press {
     Said(usize),
     /// The chat begins anew here.
     Clear,
+    /// The one window goes back to its usual place.
+    PutBack,
+    /// How far back its lines are.
+    Rail,
 }
 
 /// What a line is about: the message with this number, or what was said as the so-manieth.
@@ -261,13 +280,31 @@ pub struct News {
     talk: Option<Instant>,
     typing: Option<String>,
     may_chat: bool,
-    /// Whom the lines are for, if there is a choice.
-    to: Option<String>,
+    /// Somebody can write here, if only for the game.
+    may_write: bool,
+    /// Whom the lines are for, if there is a choice, and how all of them are called.
+    to: Option<(String, Audience)>,
+    hearers: Vec<String>,
     /// When the reasons were looked at last.
     looked: u32,
     drawn: Vec<([f32; 4], Press, Option<String>)>,
     area: Option<[f32; 4]>,
     signs: Signs,
+    /// Of the one window: where somebody has put it, where everything in it is, what the pointer holds of it, and
+    /// when and where its first line was pressed last.
+    spot: Option<(f32, f32)>,
+    laid: Option<window::Laid>,
+    held: Option<window::Holds>,
+    pressed: Option<(Instant, (f32, f32))>,
+    /// It has had something to say in this match, and has so many lines.
+    stands: bool,
+    /// Messages up to then have been seen there, and how wide its names are (at this size).
+    noted: u32,
+    names: Option<(f32, f32)>,
+    rows: usize,
+    /// The key that begins a line.
+    key: Option<String>,
+    pictures: window::Pictures,
 }
 
 impl Default for News {
@@ -286,18 +323,30 @@ impl Default for News {
             talk: None,
             typing: None,
             may_chat: false,
+            may_write: false,
             to: None,
+            hearers: Vec::new(),
             looked: 0,
             drawn: Vec::new(),
             area: None,
             signs: Signs::default(),
+            spot: crate::settings::now().chat_spot,
+            laid: None,
+            held: None,
+            pressed: None,
+            stands: false,
+            noted: 0,
+            names: None,
+            rows: 0,
+            key: crate::keys::to_write(),
+            pictures: window::Pictures::default(),
         }
     }
 }
 
 impl News {
-    fn hear(&mut self, tick: u32, Heard { who, by, text, ours }: Heard) {
-        self.chat.push(Said { tick, who, by, text });
+    fn hear(&mut self, tick: u32, Heard { who, named, to, by, text, ours }: Heard) {
+        self.chat.push(Said { tick, who, named, to, by, text });
         let known = self.chat.len() <= self.staged + self.before;
         if known || ours {
             // (whoever answers has read what was there)
@@ -483,18 +532,22 @@ impl News {
     /// said.
     fn shown(&self) -> (Size, Tab) {
         match self.is_folded() && self.typing.is_some() {
-            true => (Size::Open, if one() { Tab::All } else { Tab::Chat }),
-            false => (self.size, if one() { Tab::All } else { self.tab }),
+            true => (Size::Open, Tab::Chat),
+            false => (self.size, self.tab),
         }
     }
 
-    /// Where the box ends at the right, if it is there.
+    /// Where the box ends at the right, if it is there (and not somewhere over the land).
     pub(super) fn end(&self) -> Option<f32> {
-        self.area.map(|a| a[0] + a[2])
+        self.at_the_edge().map(|a| a[0] + a[2])
     }
 
     pub(super) fn top(&self) -> Option<f32> {
-        self.area.map(|a| a[1])
+        self.at_the_edge().map(|a| a[1])
+    }
+
+    fn at_the_edge(&self) -> Option<[f32; 4]> {
+        self.area.filter(|_| self.spot.is_none() || self.laid.is_none())
     }
 }
 
@@ -510,8 +563,9 @@ impl Ui {
     }
 
     /// What people have said (there are `all` lines, `new` are those not known yet) and who writes
-    /// now. `chat`: that is possible, and whom it is for if there is a choice.
-    pub fn hear(&mut self, all: usize, new: Vec<Heard>, typing: Option<&str>, chat: Option<Option<String>>) {
+    /// now. `chat`: that is possible, and whom it is for if there is a choice. `write`: there is a line to write
+    /// on, if only for the game.
+    pub fn hear(&mut self, all: usize, new: Vec<Heard>, typing: Option<&str>, chat: Option<Hearing>, write: bool) {
         let tick = self.script.tick;
         let news = &mut self.news;
         news.chat.truncate(news.staged + all);
@@ -522,15 +576,23 @@ impl Ui {
             if news.tab == Tab::Notes {
                 news.tab = Tab::Chat;
             }
+            if news.opens_to_write() {
+                crate::settings::update(|s| s.message_bar = Size::Open.number());
+            }
         }
+        if typing.is_none() && news.typing.is_some() {
+            // (somebody may have chosen another one meanwhile)
+            news.key = crate::keys::to_write();
+        }
+        news.may_write = write;
         news.typing = typing.map(str::to_string);
         news.may_chat = chat.is_some();
-        news.to = chat.flatten();
+        (news.to, news.hearers) = chat.map_or((None, Vec::new()), |c| (c.to, c.all));
     }
 
     /// For pictures: a line as if somebody had said it.
     pub fn stage(&mut self, who: &str, by: u8, text: &str) {
-        self.news.chat.push(Said { tick: self.script.tick, who: who.into(), by: Some(by), text: text.into() });
+        self.news.chat.push(Said { tick: self.script.tick, who: who.into(), named: who.find(" (").unwrap_or(who.len()), to: if who.contains(" (") { Audience::Allies } else { Audience::All }, by: Some(by), text: text.into() });
         (self.news.staged, self.news.may_chat, self.news.talk) = (self.news.chat.len(), true, Some(Instant::now()));
     }
 
@@ -595,10 +657,8 @@ impl Ui {
     /// what was said just now. `both`: there is room for the two.
     fn headline(&self, both: bool) -> Vec<Entry> {
         let notes = || self.script.messages.iter().enumerate().filter(|(_, m)| !m.hidden && !m.done);
-        // (who does not want them shown at once has the number beside the sign)
-        let shows = crate::settings::now().show_messages;
-        let first = notes().rfind(|(_, m)| m.forced || shows && sort_of(m.kind) == FIGHT);
-        let note = first.or_else(|| notes().next_back().filter(|_| shows)).map(|(n, m)| (Entry::Note(n), m.tick));
+        let first = notes().rfind(|(_, m)| m.forced || sort_of(m.kind) == FIGHT);
+        let note = first.or_else(|| notes().next_back()).map(|(n, m)| (Entry::Note(n), m.tick));
         let talk = self.news.chat.len().checked_sub(1).filter(|n| *n >= self.news.cleared && self.news.talks()).map(|n| (Entry::Talk(n), self.news.chat[n].tick));
         said_folded(note, talk, both)
     }
@@ -629,6 +689,9 @@ impl Ui {
         if !self.news.covers(x, y) {
             return None;
         }
+        if one() && self.window_press(x, y) {
+            return Some(UiEvent::Clicked);
+        }
         let press = self.news.drawn.iter().rev().find(|d| inside(d.0, (x, y))).map(|d| d.1);
         match press {
             Some(Press::Tab(tab)) => {
@@ -656,7 +719,7 @@ impl Ui {
             Some(Press::Write) => return Some(UiEvent::Write),
             Some(Press::Hearers) => return Some(UiEvent::Hearers),
             Some(Press::Clear) => _ = self.clear_chat(),
-            Some(Press::Said(_)) | None => {}
+            Some(Press::Said(_) | Press::PutBack | Press::Rail) | None => {}
         }
         Some(UiEvent::Clicked)
     }
@@ -741,76 +804,6 @@ impl Ui {
         self.draw_lines(gpu, cache, sets, batch, white, inner, line, tab, size == Size::Large);
     }
 
-    /// The one window: as high as its lines, and closed only as large as the sign that opens it.
-    fn draw_one(&mut self, gpu: (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, sets: &mut Sets, batch: &mut Batch, white: &SpriteRef) {
-        let (width, height) = (self.screen.0 as f32, self.screen.1 as f32);
-        let (size, tab) = self.news.shown();
-        let line = line_of(self.touch);
-        let writes = self.has_line();
-        let all = self.listed(tab, size == Size::Large);
-        let left = self.beside_pages(FEW as f32 * line + 2.0 * EDGE);
-        if size == Size::Folded || all.is_empty() && !writes {
-            let new = self.news.chat.len().saturating_sub(self.news.read) + self.waiting();
-            if new == 0 && all.is_empty() {
-                return;
-            }
-            let side = if self.touch { ROW_TOUCH + 12.0 } else { ROW + 12.0 };
-            let count = if new > 0 { new.to_string() } else { String::new() };
-            let beside = if new > 0 { self.text.line_width(&count, NAME).ceil() + 8.0 } else { 0.0 };
-            let at = [left, height - side, side + beside, side];
-            let lit = !self.touch && inside(at, self.pointer);
-            batch.push_rect(white, at, BLACK);
-            self.news.signs.draw(gpu, cache, batch, Sign::Talk, if lit { signs::BRIGHT } else { signs::GOLD }, [at[0] + 4.0, at[1] + 4.0, side - 8.0, side - 8.0]);
-            self.text.draw(gpu.0, gpu.1, &mut cache.atlas, batch, &count, NAME, [at[0] + side, at[1], beside, side], Align::Left, true, false);
-            self.news.area = Some(at);
-            return self.news.drawn.push((at, Press::Size(Size::Open), Some(tr!("messages-unfold"))));
-        }
-        self.news.read = self.news.chat.len();
-        let wide = (width - left).clamp(200.0_f32.min(width), WIDEST);
-        // (its signs are in the upper corner at the right)
-        let words = wide - 2.0 * EDGE - 2.0 * SMALL - 4.0;
-        let past = size == Size::Large;
-        let most = if past { ((height / 2.0 / line) as usize).max(FEW + 2) } else { FEW };
-        let rows = if past { most } else { self.rows_in(&all, words, line, most).clamp(if writes { 0 } else { 2 }, most) };
-        let high = rows as f32 * line + if writes { line + 4.0 } else { 0.0 } + 2.0 * EDGE;
-        let area = [left, height - high, wide, high];
-        batch.push_rect(white, area, if see_through() { [0, 0, 0, 128] } else { BLACK });
-        self.news.area = Some(area);
-        let sides = [(Sign::Larger, Size::Large, tr!("messages-larger")), (Sign::Cross, Size::Folded, tr!("messages-fold"))];
-        for (n, (sign, to, name)) in sides.into_iter().enumerate() {
-            let (sign, to, name) = if n == 0 && past { (Sign::Smaller, Size::Open, tr!("messages-smaller")) } else { (sign, to, name) };
-            let sits = [left + wide - EDGE - (2 - n) as f32 * SMALL, area[1] + 1.0, SMALL, SMALL];
-            // (a finger may miss it below)
-            let place = [sits[0], area[1], if n == 0 { SMALL } else { SMALL + EDGE }, high.min(if self.touch { 48.0 } else { SMALL + 4.0 })];
-            let colour = if !self.touch && inside(place, self.pointer) { signs::BRIGHT } else { signs::GOLD };
-            self.news.signs.draw(gpu, cache, batch, sign, colour, sits.map(f32::round));
-            self.news.drawn.push((place, Press::Size(to), Some(name)));
-        }
-        let mut inner = [left + EDGE, area[1] + EDGE, words, rows as f32 * line];
-        if writes {
-            self.draw_writing(gpu, cache, batch, white, [inner[0], inner[1] + inner[3] + 4.0, words, line]);
-        }
-        // (nobody who writes the first line needs to hear that there is none)
-        if rows > 0 {
-            inner[3] += 0.5;
-            self.draw_lines(gpu, cache, sets, batch, white, inner, line, tab, past);
-        }
-    }
-
-    /// How many lines these entries take, at most so many.
-    fn rows_in(&mut self, all: &[Entry], w: f32, line: f32, most: usize) -> usize {
-        let wide = w - 29.0 - self.before() - line - 4.0;
-        let mut rows = 0;
-        for &entry in all.iter().rev() {
-            let wide = wide - self.eye_of(entry, line);
-            rows += self.rows_of(entry, wide, false).len();
-            if rows >= most {
-                return most;
-            }
-        }
-        rows
-    }
-
     /// The signs of the lists, and the buttons at the right end, each in a thin golden frame. That of
     /// the open list is twice as thick, and full of light. What a sign stands for is said at the
     /// pointer; how much is new, beside it.
@@ -819,12 +812,10 @@ impl Ui {
         // (a finger does not stay where it has pressed)
         let (folded, touch, pointer) = (size == Size::Folded, self.touch, self.pointer);
         let over = |at: [f32; 4]| !touch && inside(at, pointer);
-        // (who does not want messages shown at once is called by the sign)
-        let calls = folded && self.script.blink && !crate::settings::now().show_messages;
         let lists = [(Tab::All, Sign::All, tr!("messages-all")), (Tab::Chat, Sign::Talk, tr!("messages-chat")), (Tab::Notes, Sign::Note, tr!("messages-notes"))];
         for (((tab, sign, name), at), count) in lists.into_iter().zip(head.tabs).zip(numbers) {
             let open = !folded && tab == now;
-            let lit = over(at) || calls && tab == Tab::Notes;
+            let lit = over(at);
             self.draw_place(gpu, cache, sets, batch, white, at, open, lit);
             let colour = if open || lit { signs::BRIGHT } else { signs::GOLD };
             let (left, top, beside) = (at[0] + AROUND / 2.0, at[1] + FRAME, at[2] - SIGN - AROUND);
@@ -1000,8 +991,7 @@ impl Ui {
         }
         rows.reverse();
         self.news.back = self.news.back.min(rows.len().saturating_sub(room));
-        // (the one window has arrows only if it is large: the wheel does the same)
-        let w = if one() && !past { w } else { self.draw_arrows(gpu, cache, sets, batch, [x, y, w, room as f32 * line], rows.len() > room) };
+        let w = self.draw_arrows(gpu, cache, sets, batch, [x, y, w, room as f32 * line], rows.len() > room);
         for (n, row) in rows[window(rows.len(), self.news.back, room)].iter().enumerate() {
             self.draw_row(gpu, cache, batch, white, row, [x, y + n as f32 * line, w, line], true);
         }
@@ -1061,7 +1051,7 @@ impl Ui {
             self.news.signs.draw(gpu, cache, batch, Sign::Eye, if on_eye { signs::BRIGHT } else { signs::GOLD }, place);
             self.news.drawn.push((look, Press::Look(n), Some(tr!("ui-view-look"))));
         }
-        if away && (!one() || self.touch || inside(at, self.pointer)) {
+        if away {
             self.text.draw(device, queue, &mut cache.atlas, batch, "×", if on_button && !on_eye { LIT } else { TEXT }, button, Align::Center, true, false);
             self.news.drawn.push((button, Press::Away(n), Some(if done { tr!("messages-drop") } else { tr!("messages-away") })));
         }
@@ -1076,7 +1066,7 @@ impl Ui {
     /// The line somebody writes, or where to click for it.
     fn draw_writing(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), cache: &mut SpriteCache, batch: &mut Batch, white: &SpriteRef, [x, y, w, line]: [f32; 4]) {
         let mut at = [x, y, w, line];
-        if let Some(to) = self.news.to.clone() {
+        if let Some((to, _)) = self.news.to.clone() {
             let wide = (self.text.line_width(&to, NAME).ceil() + 14.0).min(at[2] / 2.0);
             let button = [at[0], at[1], wide, line];
             super::glance::outline(batch, white, button, super::glance::UNDER);
@@ -1123,7 +1113,7 @@ mod tests {
     fn talk_of_the_lobby_is_known() {
         let mut news = News { before: 2, ..News::default() };
         let mut hear = |ours: bool, text: &str| {
-            news.hear(0, Heard { who: "Anna".into(), by: Some(2), text: text.into(), ours });
+            news.hear(0, Heard { who: "Anna".into(), named: 4, to: Audience::All, by: Some(2), text: text.into(), ours });
             (news.chat.len(), news.read, news.talk.is_some())
         };
         assert_eq!(hear(false, "hello"), (1, 1, false));

@@ -730,7 +730,7 @@ impl Ui {
     fn lay_messages(&mut self) {
         let all: Vec<Spot> = self.container(MESSAGES).into_iter().flat_map(|c| &c.controls).filter(|k| k.id != 1180).map(|k| kept(k.id)).collect();
         self.lay(MESSAGES, false, &all);
-        self.lay(GAME, false, &[at(1150, [20, 10, 20, 20]), at(1151, [40, 10, 155, 20])]);
+        self.lay(GAME, false, &[]);
     }
 
     /// The parts of the page with the task and the players, before the players are listed.

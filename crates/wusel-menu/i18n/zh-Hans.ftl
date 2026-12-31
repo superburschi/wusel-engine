@@ -1935,6 +1935,7 @@ page-moment-end = 结束时
 page-numbers-secret = 对手的数据在结束时可见。
 page-window-smaller = 缩小
 page-window-larger = 放大
+page-window-back = 放回原位
 page-window-always = 始终打开此窗口
 page-players-back = 前面的玩家
 page-players-on = 更多玩家

@@ -52,6 +52,17 @@ fn write(line: &mut String, text: &str) {
     line.extend(text.chars().filter(|c| !c.is_control()).take(room));
 }
 
+/// The same as the window with the chat knows it.
+pub fn audience(to: &Hearers) -> crate::ui::news::Audience {
+    use crate::ui::news::Audience;
+    match to {
+        Hearers::All => Audience::All,
+        Hearers::Allies => Audience::Allies,
+        Hearers::One(_) => Audience::One,
+        Hearers::These(_) => Audience::Some,
+    }
+}
+
 impl NetUi {
     /// Keyboard in game: a line that is typed. Returns true if the key was used here.
     pub fn key(&mut self, session: &mut Session, key: PhysicalKey, text: Option<&str>) -> bool {

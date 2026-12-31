@@ -747,6 +747,24 @@ fn follow_frames(
     Ok(())
 }
 
+/// For pictures: messages ('|'-separated) at the first player's start; "!…": an attack; "2>Anna>…": what this player says.
+pub(crate) fn stage(scene: &mut Scene, all: &str) {
+    let at = scene.game().players.first().map(|p| p.start);
+    for m in all.split('|') {
+        let said: Vec<&str> = m.splitn(3, '>').collect();
+        if let (&[by, who, text], Some(tick)) = (&said[..], at.map(|_| scene.game().tick)) {
+            scene.ui.script.tick = tick;
+            scene.ui.stage(who, by.parse().unwrap_or(1), text);
+        } else if let (Some(text), Some(at)) = (m.strip_prefix('!'), at) {
+            let what = crate::ui::news::About::Event(wusel_game::notices::Notice::Attacked);
+            let spot = crate::ui::news::Spot { at, house: None, what, tick: scene.game().tick };
+            scene.ui.push_kind(text.to_string(), crate::warnings::kind::BATTLE, spot);
+        } else {
+            scene.ui.push_message(m.to_string(), at, false);
+        }
+    }
+}
+
 fn demo_builds(scene: &mut Scene, names: &[String]) {
     let Some(game) = scene.session.game_mut() else {
         return;
@@ -3368,22 +3386,7 @@ fn without_window(args: Args) -> Result<()> {
             scene.net.local_paused = true;
         }
         if let Ok(m) = std::env::var("WUSEL_DEBUG_MESSAGE") {
-            // messages ('|'-separated) with a map position (icon / window); "!…": an attack;
-            // "2>Anna>…": what this player says
-            let at = scene.game().players.first().map(|p| p.start);
-            for m in m.split('|') {
-                let said: Vec<&str> = m.splitn(3, '>').collect();
-                if let (&[by, who, text], Some(tick)) = (&said[..], at.map(|_| scene.game().tick)) {
-                    scene.ui.script.tick = tick;
-                    scene.ui.stage(who, by.parse().unwrap_or(1), text);
-                } else if let (Some(text), Some(at)) = (m.strip_prefix('!'), at) {
-                    let what = crate::ui::news::About::Event(wusel_game::notices::Notice::Attacked);
-                    let spot = crate::ui::news::Spot { at, house: None, what, tick: scene.game().tick };
-                    scene.ui.push_kind(text.to_string(), crate::warnings::kind::BATTLE, spot);
-                } else {
-                    scene.ui.push_message(m.to_string(), at, false);
-                }
-            }
+            stage(&mut scene, &m);
         }
         if let Ok(list) = std::env::var("WUSEL_DEBUG_CLICKS") {
             // "x,y;x,y;x,y>x2,y2": UI clicks (or drags) before the screenshot

@@ -1950,6 +1950,7 @@ page-moment-end = Am Ende
 page-numbers-secret = Die Zahlen der Gegner siehst du am Ende.
 page-window-smaller = Kleiner
 page-window-larger = Größer
+page-window-back = Zurück an den üblichen Platz
 page-window-always = Immer diese öffnen
 page-players-back = Vorige Spieler
 page-players-on = Weitere Spieler

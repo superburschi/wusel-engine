@@ -1952,6 +1952,7 @@ page-moment-end = Al final
 page-numbers-secret = Los números de los rivales se ven al final.
 page-window-smaller = Más pequeña
 page-window-larger = Más grande
+page-window-back = Volver a su lugar habitual
 page-window-always = Abrir siempre esta
 page-players-back = Jugadores anteriores
 page-players-on = Más jugadores

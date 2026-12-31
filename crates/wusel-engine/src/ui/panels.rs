@@ -2595,8 +2595,10 @@ impl Ui {
                 if let Some(k) = self.by_tip(38, "GUI_ETT_TT") {
                     self.set_pressed(38, k.id, super::has_long_help());
                 }
+                // (messages are always shown: there is nothing to choose)
                 if let Some(k) = self.by_tip(38, "GUI_SHOWMESSAGES_TT") {
-                    self.set_pressed(38, k.id, crate::settings::now().show_messages);
+                    self.set_hidden(38, k.id, true);
+                    self.set_hidden(38, k.id + 1, true);
                 }
                 // as the original's game settings page: difficulty title and
                 // level, captions; the scroll-speed slider is usable only
@@ -2665,10 +2667,6 @@ impl Ui {
             _ if c == 39 => return self.message_page_action(k.id),
             "GUI_SCROLLING_TT" if k.kind == 1 => {
                 crate::settings::update(|s| s.border_scroll = !s.border_scroll);
-                return Some(UiEvent::Clicked);
-            }
-            "GUI_SHOWMESSAGES_TT" => {
-                crate::settings::update(|s| s.show_messages = !s.show_messages);
                 return Some(UiEvent::Clicked);
             }
             _ => {

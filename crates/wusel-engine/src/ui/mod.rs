@@ -1325,6 +1325,10 @@ impl Ui {
         self.glance.pulled(x, y);
         self.pull_below((x, y));
         self.lesson_pulled(x, y);
+        if self.news_pulled(x, y) {
+            (self.hover, self.about, self.tip) = (None, None, None);
+            return self.label.moved(None, (x, y));
+        }
         if let Some(Held::Slider(c, id)) = self.held {
             let v = self.slider_pos(c, id, x);
             if let Some(k) = self.ctl(c, id) {
@@ -1547,6 +1551,7 @@ impl Ui {
     /// Mouse button released.
     pub fn mouse_up(&mut self, x: f32, y: f32) -> Option<UiEvent> {
         self.lesson_let_go();
+        self.news_dropped();
         let went = self.let_go();
         self.drop_below();
         match self.glance.let_go(x, y) {

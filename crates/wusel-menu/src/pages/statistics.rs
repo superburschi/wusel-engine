@@ -509,6 +509,10 @@ impl Menu {
         if self.is_window() {
             let w = &self.world.window;
             p.spot = if small { w.small_spot.or(Some(BELOW)) } else { w.spot };
+            // (only for whoever has moved it)
+            if if small { w.small_spot } else { w.spot }.is_some() {
+                p = p.with("put-back", Body::Items(Items::new("window-backs", vec![self.small("window-back", "window-back", Some(Sign::Undo))])));
+            }
             // (how a match has ended is told in full)
             if goes_on {
                 let size = if small { ("window-larger", Sign::Larger) } else { ("window-smaller", Sign::Smaller) };
@@ -815,6 +819,7 @@ impl Menu {
                 }
             }
             (What::Press, "moment-now") => self.at.statistics.pinned = None,
+            (What::Press, "window-back") => self.out(Out::WindowBack),
             (What::Press, "window-size") => self.out(Out::WindowSmall(!self.world.window.small)),
             (What::Press, "window-always") => self.out(Out::WindowAlways(self.world.window.always == Some(false))),
             (What::Press, "away") if self.world.ended.is_some() => self.out(Out::Ended { leave: true }),

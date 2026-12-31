@@ -885,6 +885,22 @@ impl Session {
         said_here(line, &self.players_here(), &self.running().known_as(self.player(), &own), &self.player_names())
     }
 
+    /// Whom a line was for.
+    pub fn audience(&self, line: &Line) -> crate::ui::news::Audience {
+        use crate::ui::news::Audience;
+        let m = self.running();
+        let ally = |p: u8| p != line.by && m.are_allies(line.by, p);
+        // (all the people among them, if only one)
+        let people = self.player_names();
+        let allies = || people.keys().all(|&p| !ally(p) || line.to.contains(&p));
+        match line.to[..] {
+            [] => Audience::All,
+            _ if line.to.iter().all(|&p| ally(p)) && allies() => Audience::Allies,
+            [_] => Audience::One,
+            _ => Audience::Some,
+        }
+    }
+
     /// Who said a line, and to whom if not to everybody.
     pub fn sender(&self, line: &Line) -> String {
         if line.to.is_empty() {

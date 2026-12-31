@@ -499,7 +499,8 @@ pub const OPTIONS: &[Opt] = &[
         C::Interface,
         &[S4],
         Kind::Choice(&[ORIGINAL, ("time", "opt-message-list-time"), ("apart", "opt-message-list-apart"), ("one", "opt-message-list-one")]),
-        [0, 1, 3],
+        // (the window is easier to read than the original's, and nobody plays otherwise for it)
+        [3, 3, 3],
     ),
     local("chat_see_through", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),
     local("ware_pages", C::Interface, &[S4], Kind::Switch, [0, 0, 0]),

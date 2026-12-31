@@ -54,6 +54,7 @@
 //! | `until plays`, `until watches` | the replay has become a match that goes on, or that a replay again |
 //! | `back` | a match that goes on from a replay: back to that |
 //! | `with <n>` | on a replay: wait until so many others watch, too |
+//! | `stage <messages>` | in what `play` has shown, separated by `|`: `2>Bert>words` says player 2, `!words` is an attack, all else a message |
 //! | `write <text>`, `say <text>` | the first person types a line in what `play` has shown: it is still open, or sent to whom the lines are for |
 //! | `go <seconds> <file>`, `run <seconds> <file>` | `play` goes on, with another picture; as fast as it can |
 //! | `monkey <seed> <steps> <file>` | somebody clicks and types without any sense in what `play` has shown (before that: on the pages or in the map editor), with four pictures |
@@ -675,6 +676,12 @@ pub fn run(script: &str, size: (u32, u32)) -> Result<()> {
                     ensure!(Instant::now() < end, "nobody else came");
                     p.go(0.2, size)?;
                 }
+            }
+            "stage" => {
+                let p = played.as_mut().context("no match was played")?;
+                let On::Scene(s) = &mut p.on else { bail!("only in Settlers IV") };
+                crate::stage(&mut s.scene, rest);
+                p.go(0.1, size)?;
             }
             "write" | "say" => {
                 let p = played.as_mut().context("no match was played")?;

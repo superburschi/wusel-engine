@@ -131,6 +131,8 @@ pub enum Act {
     Ended { leave: bool },
     /// The window with the statistics is small from now on (`world::Window::small`), or has to open at once.
     WindowSmall(bool),
+    /// It goes back to its usual place.
+    WindowBack,
     WindowAlways(bool),
     /// Whether they want to cheat in the match below.
     Cheats(bool),
