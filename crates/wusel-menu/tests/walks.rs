@@ -4054,14 +4054,14 @@ fn the_first_question_does_not_come_back_for_a_moment() {
     (d.menu.world.ground_is_open, d.menu.world.preset, d.menu.world.grounds) = (true, 2, Grounds::There);
     d.menu.refresh(&mut d.ui);
     d.click("go-on");
-    assert!(d.reads("Which game?"));
+    assert!(d.at("look:s4").is_some());
     d.click("look:s4");
     d.wait(1.0);
     assert_eq!(d.menu.page(), "landscape");
     d.menu.open(&mut d.ui, "start");
     for n in 0..12 {
         d.wait(0.05);
-        assert!(!d.reads("Which game?"), "step {n}: {:?}", d.texts());
+        assert!(d.at("look:s4").is_none(), "step {n}: {:?}", d.texts());
     }
     assert_eq!(d.menu.page(), "start");
     assert!(d.menu.shown().back.is_none());
@@ -4172,6 +4172,8 @@ fn the_menu_of_an_original_game() {
     d.click("games");
     assert_eq!(d.menu.page(), "games");
     assert_eq!(names(&d, "main").len(), 4);
+    // (where their files are is said among the options)
+    d.click("options");
     d.click("sources");
     assert_eq!(d.menu.page(), "sources");
 
@@ -4393,8 +4395,18 @@ fn guests_from_the_other_games() {
     assert!(own.len() == 2 && !tabs, "{own:?}");
     assert_eq!(more_tribes(&mut d), Some(0));
 
-    d.click("games");
-    d.click("opt:guests");
+    // (the switch stands among the options)
+    let switch = |d: &mut Desk, on: bool| {
+        d.show("options");
+        let there = |d: &Desk| d.menu.shown().parts.iter().any(|p| matches!(&p.body, Body::Options(o) if o.iter().any(|e| e.id == id("opt:guests"))));
+        let part = (0..12).find(|n| {
+            d.say("category", What::Choose(*n));
+            there(d)
+        });
+        assert!(part.is_some(), "it is nowhere");
+        d.say("opt:guests", What::Switch(on));
+    };
+    switch(&mut d, true);
     assert_eq!(d.asked(|o| *o == Out::Set { key: "guests".into(), value: 1 }), 1);
     assert!(d.menu.world.has_guests() && d.menu.world.only == Some(GameId::S4));
     let (all, tabs) = sources(&mut d);
@@ -4402,9 +4414,7 @@ fn guests_from_the_other_games() {
     assert!(tabs && first == 5 && all.len() > first, "its own come first: {all:?}");
     assert_eq!(more_tribes(&mut d), Some(1), "whatever the preset says");
 
-    // the same switch where the games are chosen
-    d.show("games");
-    d.click("opt:guests");
+    switch(&mut d, false);
     assert!(!d.menu.world.has_guests());
     d.menu.open(&mut d.ui, "start");
     d.wait(0.3);
@@ -8252,41 +8262,83 @@ fn a_bar_only_where_something_fills_it() {
     assert!(d.at("bar").is_some());
 }
 
-/// The page lies on a picture, but not where everything is as it was.
+/// Above the games stands the town with our name, but not where everything is as it was.
 #[test]
-fn the_choice_of_a_game_lies_on_a_picture() {
-    for (preset, ground) in [(0, "choice.dark"), (2, "choice.land")] {
+fn the_choice_of_a_game_has_the_town() {
+    for (preset, town) in [(0, false), (2, true)] {
         let mut world = sample::full();
         world.preset = preset;
         let mut d = desk(world);
         d.show("games");
-        assert_eq!(wusel_menu::choice::ground(&d.menu.shown()), ground);
-        assert_eq!(wusel_ui::skin::Skin::backdrop(&*desk::skin("paper"), &d.menu.shown()), wusel_ui::skin::Backdrop::Picture(ground.into()));
+        d.wait(0.5);
+        assert_eq!(wusel_menu::choice::has_town(&d.menu.shown()), town);
+        assert_eq!(d.reads("Which game?"), !town, "{:?}", d.texts());
+        assert_eq!(wusel_ui::skin::Skin::backdrop(&*desk::skin("paper"), &d.menu.shown()), wusel_ui::skin::Backdrop::Picture("choice.dark".into()));
     }
 }
 
-/// Where one chooses the game each has a sign of ours; with the option those that are here have
-/// their own icon or name from the player's files.
+/// Where one chooses the game each that is here has its own name from the player's files, or a sign of
+/// ours if there is none. One that is not here says where it is sold, and leads to its files.
 #[test]
-fn every_game_has_a_sign() {
-    for own in [false, true] {
-        let mut world = sample::full();
-        let mut o = world.options[0].clone();
-        (o.key, o.value) = ("game_logos".into(), own.into());
-        world.options.push(o);
-        let mut d = desk(world);
-        d.show("games");
+fn every_game_has_its_name_or_can_be_bought() {
+    let mut d = desk(sample::full());
+    d.show("games");
+    let look = |d: &Desk| {
         let page = d.menu.shown();
         let Some(Body::Items(all)) = page.part("main") else { panic!() };
-        assert!(all.items.len() > 2);
-        for i in all.items.iter() {
-            match d.menu.picture(i.pic.expect("a picture")) {
-                Some(Picture::Sign(t, here)) => assert!(here == d.menu.world.installed(&t) && !(own && here), "{t}"),
-                Some(Picture::Game(t)) => assert!(own && d.menu.world.installed(&t), "{t}"),
-                other => panic!("{other:?}"),
-            }
-        }
-    }
+        all.items.iter().map(|i| (i.sign == Some(Sign::Lock), i.pic)).collect::<Vec<_>>()
+    };
+    assert_eq!(look(&d).iter().map(|i| i.0).collect::<Vec<_>>(), [true, false, false, false]);
+    assert!(look(&d).iter().all(|(lacks, pic)| *lacks == pic.is_none()));
+    let two = look(&d)[1].1.unwrap();
+    assert_eq!(d.menu.picture(two), Some(Picture::Game("s2".into())));
+    d.menu.no_picture(&mut d.ui, two);
+    assert_eq!(d.menu.picture(look(&d)[1].1.unwrap()), Some(Picture::Sign("s2".into(), true)));
+    // one shop: its page at once
+    let went = |d: &Desk, to: &str| d.asked(|o| matches!(o, Out::Web(page) if page.contains(to)));
+    d.wait(0.5);
+    assert!(d.reads("Buy now") && d.reads("from Ubisoft"), "{:?}", d.texts());
+    d.click("buy:s1");
+    assert_eq!((went(&d, "ubisoft.com"), d.menu.page()), (1, "games"));
+    // two: the question which one
+    d.menu.world.games.iter_mut().filter(|g| g.tag == "s3").for_each(|g| g.folder = None);
+    d.menu.refresh(&mut d.ui);
+    d.wait(0.5);
+    assert!(d.reads("from Ubisoft or GOG"), "{:?}", d.texts());
+    d.click("buy:s3");
+    d.wait(0.5);
+    assert!(d.ui.is_open("message") && went(&d, "gog.com") == 0);
+    d.click("answer:0");
+    d.wait(0.5);
+    assert_eq!((went(&d, "ubisoft.com"), went(&d, "gog.com")), (1, 0));
+    d.click("buy:s3");
+    d.wait(0.5);
+    d.click("answer:2");
+    d.wait(0.5);
+    assert_eq!((went(&d, "ubisoft.com"), went(&d, "gog.com"), d.menu.page()), (1, 1, "games"));
+    d.click("look:s3");
+    assert_eq!(d.menu.page(), "files");
+}
+
+/// The bar below the games: the settings, the way out, and what is new.
+#[test]
+fn below_the_games() {
+    let mut d = desk(sample::full());
+    d.menu.world.version = "0.5.1".into();
+    d.menu.world.can.quit = true;
+    d.show("games");
+    d.wait(0.5);
+    d.click("quit");
+    d.wait(0.5);
+    assert!(d.ui.is_open("message") && d.asked(|o| *o == Out::Quit) == 0);
+    d.click("answer:0");
+    d.wait(0.5);
+    d.click("options");
+    assert_eq!(d.menu.page(), "options");
+    d.show("games");
+    d.wait(0.5);
+    d.click("which-version");
+    assert_eq!(d.menu.page(), "news");
 }
 
 /// Savegames in the account are a switch of its page and nothing else: it shows what is kept, tells

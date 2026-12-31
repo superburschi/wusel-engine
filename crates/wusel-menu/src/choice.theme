@@ -1,5 +1,5 @@
-# The page on which somebody chooses a game: a calm ground of our own (a picture, see `choice.rs`), so
-# that nothing but the games themselves catches the eye. The tiles let a little of it through.
+# The page on which somebody chooses a game: like our website, slate boards in wooden frames on a dark
+# ground (the pictures: `choice.rs`).
 name = choice
 panels = false
 go = fade
@@ -21,11 +21,13 @@ dim = 05090cb0
 dark_hints = false
 
 text.title.fonts = choice-names, bold, chinese!
-text.title.size = 60
-text.title.min = 34
+text.title.size = 50
+text.title.min = 24
 text.title.line = 1.12
+text.title.outline = 3
+text.title.outline_color = 3a1c0c
 text.title.drop = 3
-text.title.drop_color = 05090ce0
+text.title.drop_color = 3a1c0c
 text.head.fonts = choice-names, bold, chinese!
 text.head.size = 40
 text.head.min = 26
@@ -138,6 +140,56 @@ rail.fill = ffffff20
 rail.fill2 = ffffff20
 grip.fill = 9fb1b9
 grip.fill2 = 9fb1b9
+
+# a game, on the board it stands on
+look.board = card
+look.board.picture = choice.board
+look.board.picture_focus = choice.board-lit
+look.board.picture_chosen = choice.board-chosen
+look.board.picture_down = choice.board-lit
+look.board.edge = 84
+look.board.edge_scale = 0.37
+look.board.shadow = 8
+look.board.pad_x = 0
+look.board.pad_y = 0
+look.board.ink = f4b52c
+look.board.note = efe6cf
+look.buy = main
+look.buy.picture = choice.buy
+look.buy.picture_focus = choice.buy-lit
+look.buy.picture_down = choice.buy-lit
+look.buy.edge = 72
+look.buy.edge_scale = 0.5
+look.buy.shadow = 8
+look.buy.pad_x = 24
+look.buy.pad_y = 14
+look.buy.ink = ffd257
+look.buy.note = fff8dc
+# along the lower edge, and what is only its words there
+look.foot = bar
+look.foot.picture = choice.bar
+look.foot.edges = 0 12 0 0
+look.foot.edge_scale = 0.5
+look.foot.repeat = x
+look.foot.shadow = 0
+look.foot.pad_x = 0
+look.foot.pad_y = 0
+look.foot.ink = fff8dc
+look.foot.note = efe6cf
+look.way = quiet
+look.way.pad_x = 12
+look.way.pad_y = 4
+look.way.ink = fff8dc
+look.way.note = efe6cf
+look.newer = button
+look.newer.fill = b3261b
+look.newer.fill2 = b3261b
+look.newer.line = 2
+look.newer.line_color = e0b24a
+look.newer.radius = 5
+look.newer.pad_x = 16
+look.newer.pad_y = 4
+look.newer.ink = fff8dc
 
 focus.fill = 3a5564
 focus.ink = ffffff

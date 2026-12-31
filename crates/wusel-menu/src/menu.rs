@@ -197,6 +197,8 @@ pub(crate) enum Then {
     Solid,
     /// Games are missing for the land in 3D: this source (or game) has their folder, and these pages sell them.
     Buy(String, Vec<&'static str>),
+    /// Each answer but the first leads to one of these pages.
+    Shop(Vec<&'static str>),
     /// The last answer is "yes": do this.
     Do(Vec<Out>),
     /// Whether there shall be an icon on the desktop: "no" is an answer, too.
@@ -573,8 +575,7 @@ impl Menu {
         }
         if self.stack.len() < 2 {
             if ["start", "files", "games"].contains(&self.page()) && self.world.can.quit {
-                let q = self.question("ask-quit", "ask-quit-text", &["no", "quit"]);
-                self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::Quit])));
+                self.ask_quit(ui);
             }
             return;
         }
@@ -582,6 +583,12 @@ impl Menu {
         self.returned();
         self.at.leaving = false;
         self.refresh(ui);
+    }
+
+    /// Whether they are sure that they want to leave the program.
+    pub(crate) fn ask_quit(&mut self, ui: &mut Ui) {
+        let q = self.question("ask-quit", "ask-quit-text", &["no", "quit"]);
+        self.over(ui, None, Place::Center, Over::Ask(q, Then::Do(vec![Out::Quit])));
     }
 
     /// `world` has changed: show it. Focus, scrolling and what is typed stay.
